@@ -1,3 +1,4 @@
+import { useTheme } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 import {
   Pressable,
@@ -8,19 +9,47 @@ import {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.background,
+        },
+      ]}
+    >
+      <Text
+        style={[
+          styles.title,
+          {
+            color: colors.text,
+          },
+        ]}
+      >
         Functional Trainer
       </Text>
 
-      <Text style={styles.subtitle}>
+      <Text
+        style={[
+          styles.subtitle,
+          {
+            color: colors.text,
+          },
+        ]}
+      >
         Gestión de clases y entrenamientos
       </Text>
 
       <Pressable
-        style={styles.button}
+        style={({ pressed }) => [
+          styles.button,
+          {
+            backgroundColor: colors.primary,
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}
         onPress={() => router.push("/clases")}
       >
         <Text style={styles.buttonText}>
@@ -35,22 +64,23 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 20,
+    justifyContent: "center",
   },
 
   title: {
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: "bold",
+    marginBottom: 8,
   },
 
   subtitle: {
     fontSize: 16,
-    marginTop: 10,
-    marginBottom: 30,
+    marginBottom: 32,
   },
 
   button: {
-    backgroundColor: "#222222",
-    padding: 15,
+    paddingVertical: 15,
+    paddingHorizontal: 20,
     borderRadius: 10,
     alignItems: "center",
   },

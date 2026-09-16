@@ -1,4 +1,6 @@
+import { useTheme } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
+
 import {
   Pressable,
   ScrollView,
@@ -11,15 +13,32 @@ import { trainingClasses } from "@/data/mockData";
 
 export default function ClassesScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Mis clases</Text>
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={styles.container}
+    >
+      <Text
+        style={[
+          styles.title,
+          { color: colors.text },
+        ]}
+      >
+        Mis clases
+      </Text>
 
       {trainingClasses.map((trainingClass) => (
         <Pressable
           key={trainingClass.id}
-          style={styles.card}
+          style={[
+            styles.card,
+            {
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+            },
+          ]}
           onPress={() =>
             router.push({
               pathname: "/clases/[id]",
@@ -29,24 +48,44 @@ export default function ClassesScreen() {
             })
           }
         >
-          <Text style={styles.className}>
+          <Text
+            style={[
+              styles.className,
+              { color: colors.text },
+            ]}
+          >
             {trainingClass.name}
           </Text>
 
-          <Text style={styles.info}>
+          <Text
+            style={[
+              styles.info,
+              { color: colors.text },
+            ]}
+          >
             {trainingClass.dayOfWeek}
           </Text>
 
-          <Text style={styles.info}>
+          <Text
+            style={[
+              styles.info,
+              { color: colors.text },
+            ]}
+          >
             {trainingClass.startTime} - {trainingClass.endTime}
           </Text>
 
           <View style={styles.footer}>
-            <Text>
+            <Text style={{ color: colors.text }}>
               {trainingClass.clientIds.length} alumnos
             </Text>
 
-            <Text style={styles.link}>
+            <Text
+              style={[
+                styles.link,
+                { color: colors.primary },
+              ]}
+            >
               Ver clase →
             </Text>
           </View>
@@ -70,7 +109,6 @@ const styles = StyleSheet.create({
   card: {
     padding: 18,
     borderWidth: 1,
-    borderColor: "#dddddd",
     borderRadius: 12,
     marginBottom: 16,
   },
@@ -90,6 +128,7 @@ const styles = StyleSheet.create({
     marginTop: 15,
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
   },
 
   link: {
