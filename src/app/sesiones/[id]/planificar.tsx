@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -8,8 +9,14 @@ import {
   View,
 } from "react-native";
 
+import { ExerciseOverride } from "../../../types/ExerciseOverride";
+import { getExerciseConflicts } from "../../../utils/injuryChecker";
+
 import {
+  clients,
+  exerciseOverrides,
   exercises,
+  injuries,
   sessionExercises,
   trainingClasses,
   trainingSessions,
@@ -30,15 +37,29 @@ export default function PlanSessionScreen() {
     primary: "#2563eb",
   };
 
-  // El id de la URL llega como texto.
+/* Adaptaciones actuales*/
+  const [localOverrides, setLocalOverrides] =
+    useState<ExerciseOverride[]>(() => [...exerciseOverrides]);
+
+  /*
+   * Guarda para qué alumno y qué ejercicio estamos
+   * seleccionando una alternativa.
+   *
+   * Si no hay selector abierto: null
+   */
+  const [selectingAlternative, setSelectingAlternative] = useState<{
+    sessionExerciseId: number;
+    clientId: number;
+  } | null>(null);
+
+  // El id de la URL llega como texto
   const sessionId = Number(id);
 
-  // Buscamos la sesión seleccionada.
+  // Buscamos la sesión seleccionada
   const session = trainingSessions.find(
     (trainingSession) => trainingSession.id === sessionId
   );
 
-  // Si no existe la sesión mostramos un mensaje.
   if (!session) {
     return (
       <View
@@ -60,13 +81,79 @@ export default function PlanSessionScreen() {
       trainingClass.id === session.trainingClassId
   );
 
-  // Buscamos los ejercicios planificados para esta sesión.
+  // Alumnos pertenecientes a esta clase.
+  const classClients = trainingClass
+    ? clients.filter((client) =>
+        trainingClass.clientIds.includes(client.id)
+      )
+    : [];
+
+  // Ejercicios planificados para esta sesión.
   const plannedExercises = sessionExercises
     .filter(
       (sessionExercise) =>
         sessionExercise.sessionId === session.id
     )
     .sort((a, b) => a.order - b.order);
+
+  /*
+   * Guarda una alternativa para el alumno seleccionado.
+   *
+   * Si ya existe una adaptación: modificarla
+   *
+   * Si no existe:crear nueva
+   */
+  function saveAlternative(replacementExerciseId: number) {
+    if (!selectingAlternative) {
+      return;
+    }
+
+    setLocalOverrides((currentOverrides) => {
+      const existingOverride = currentOverrides.find(
+        (override) =>
+          override.sessionExerciseId ===
+            selectingAlternative.sessionExerciseId &&
+          override.clientId === selectingAlternative.clientId
+      );
+
+      // Ya existe: modificamos el ejercicio alternativo.
+      if (existingOverride) {
+        return currentOverrides.map((override) =>
+          override.id === existingOverride.id
+            ? {
+                ...override,
+                replacementExerciseId,
+              }
+            : override
+        );
+      }
+
+      // No existe: calculamos un nuevo id.
+      const newId =
+        currentOverrides.length === 0
+          ? 1
+          : Math.max(
+              ...currentOverrides.map((override) => override.id)
+            ) + 1;
+
+      const newOverride: ExerciseOverride = {
+        id: newId,
+
+        sessionExerciseId:
+          selectingAlternative.sessionExerciseId,
+
+        clientId:
+          selectingAlternative.clientId,
+
+        replacementExerciseId,
+      };
+
+      return [...currentOverrides, newOverride];
+    });
+
+    // Cerramos el selector después de guardar.
+    setSelectingAlternative(null);
+  }
 
   return (
     <ScrollView
@@ -75,6 +162,8 @@ export default function PlanSessionScreen() {
       }}
       contentContainerStyle={styles.container}
     >
+      {/*CABECERA*/}
+
       <Text
         style={[
           styles.title,
@@ -116,6 +205,8 @@ export default function PlanSessionScreen() {
         Ejercicios
       </Text>
 
+      {/*EJERCICIOS PLANIFICADOS */}
+
       {plannedExercises.length === 0 ? (
         <Text
           style={[
@@ -127,6 +218,10 @@ export default function PlanSessionScreen() {
         </Text>
       ) : (
         plannedExercises.map((sessionExercise) => {
+          /*
+           * Obtenemos la información completa del ejercicio
+           * utilizando su exerciseId.
+           */
           const exercise = exercises.find(
             (exercise) =>
               exercise.id === sessionExercise.exerciseId
@@ -135,6 +230,25 @@ export default function PlanSessionScreen() {
           if (!exercise) {
             return null;
           }
+
+          /*
+           * Comprobamos conflictos entre este ejercicio
+           * y los alumnos de esta clase.
+           */
+          const conflicts = getExerciseConflicts(
+            exercise,
+            classClients,
+            injuries
+          );
+
+          /*
+           * Adaptaciones existentes específicamente para
+           * este ejercicio de esta sesión.
+           */
+          const overrides = localOverrides.filter(
+            (override) =>
+              override.sessionExerciseId === sessionExercise.id
+          );
 
           return (
             <View
@@ -147,6 +261,8 @@ export default function PlanSessionScreen() {
                 },
               ]}
             >
+              {/* NOMBRE DEL EJERCICIO */}
+
               <Text
                 style={[
                   styles.exerciseName,
@@ -155,6 +271,8 @@ export default function PlanSessionScreen() {
               >
                 {sessionExercise.order}. {exercise.name}
               </Text>
+
+              {/* SERIES Y REPETICIONES */}
 
               {sessionExercise.sets !== undefined &&
                 sessionExercise.reps !== undefined && (
@@ -168,6 +286,326 @@ export default function PlanSessionScreen() {
                     {sessionExercise.reps} repeticiones
                   </Text>
                 )}
+
+              {/*CONFLICTOS*/}
+
+              {conflicts.length > 0 ? (
+                <View
+                  style={[
+                    styles.warningBox,
+                    {
+                      backgroundColor: isDark
+                        ? "#3b2f00"
+                        : "#fff7d6",
+                      borderColor: "#e0a800",
+                    },
+                  ]}
+                >
+                  <Text style={styles.warningTitle}>
+                    ⚠ {conflicts.length}{" "}
+                    {conflicts.length === 1
+                      ? "posible conflicto"
+                      : "posibles conflictos"}
+                  </Text>
+
+                  {conflicts.map((conflict, index) => {
+                    /*
+                     * Comprobamos si este alumno ya tiene
+                     * una adaptación preparada.
+                     */
+                    const existingOverride = localOverrides.find(
+                      (override) =>
+                        override.sessionExerciseId ===
+                          sessionExercise.id &&
+                        override.clientId === conflict.client.id
+                    );
+
+                    /*
+                     * Comprobamos si actualmente estamos
+                     * seleccionando una alternativa para
+                     * este alumno.
+                     */
+                    const isSelecting =
+                      selectingAlternative?.sessionExerciseId ===
+                        sessionExercise.id &&
+                      selectingAlternative?.clientId ===
+                        conflict.client.id;
+
+                    return (
+                      <View
+                        key={`${conflict.client.id}-${conflict.injury.id}-${index}`}
+                        style={styles.conflictItem}
+                      >
+                        {/* ALUMNO */}
+
+                        <Text
+                          style={[
+                            styles.conflictClient,
+                            { color: colors.text },
+                          ]}
+                        >
+                          {conflict.client.name}{" "}
+                          {conflict.client.surname}
+                        </Text>
+
+                        {/* LESIÓN */}
+
+                        <Text
+                          style={[
+                            styles.conflictText,
+                            { color: colors.secondaryText },
+                          ]}
+                        >
+                          {conflict.injury.name}
+                        </Text>
+
+                        {/* ZONA COINCIDENTE */}
+
+                        <Text
+                          style={[
+                            styles.conflictText,
+                            { color: colors.secondaryText },
+                          ]}
+                        >
+                          Zona coincidente:{" "}
+                          {conflict.matchingRegions.join(", ")}
+                        </Text>
+
+                        {/* BOTÓN ELEGIR / CAMBIAR ALTERNATIVA */}
+
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.alternativeButton,
+                            {
+                              opacity: pressed ? 0.7 : 1,
+                            },
+                          ]}
+                          onPress={() =>
+                            setSelectingAlternative({
+                              sessionExerciseId:
+                                sessionExercise.id,
+
+                              clientId:
+                                conflict.client.id,
+                            })
+                          }
+                        >
+                          <Text
+                            style={
+                              styles.alternativeButtonText
+                            }
+                          >
+                            {existingOverride
+                              ? "Cambiar alternativa"
+                              : "Elegir alternativa"}
+                          </Text>
+                        </Pressable>
+
+                        {/*SELECTOR DE EJERCICIO ALTERNATIVO */}
+
+                        {isSelecting && (
+                          <View
+                            style={[
+                              styles.exerciseSelector,
+                              {
+                                borderColor: colors.border,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.selectorTitle,
+                                { color: colors.text },
+                              ]}
+                            >
+                              Selecciona un ejercicio:
+                            </Text>
+
+                            {/*
+                             * Mostramos todos los ejercicios
+                             * excepto el ejercicio original
+                             */}
+                            {exercises
+                              .filter(
+                                (candidateExercise) =>
+                                  candidateExercise.id !==
+                                  exercise.id
+                              )
+                              .map((candidateExercise) => {
+                                /*
+                                 * Antes de elegir la alternativa
+                                 * comprobamos si también presenta
+                                 * conflictos para este alumno
+                                 */
+                                const alternativeConflicts =
+                                  getExerciseConflicts(
+                                    candidateExercise,
+                                    [conflict.client],
+                                    injuries
+                                  );
+
+                                return (
+                                  <Pressable
+                                    key={candidateExercise.id}
+                                    style={({ pressed }) => [
+                                      styles.exerciseOption,
+                                      {
+                                        borderColor:
+                                          colors.border,
+
+                                        backgroundColor:
+                                          pressed
+                                            ? isDark
+                                              ? "#2a2a2a"
+                                              : "#eeeeee"
+                                            : colors.card,
+                                      },
+                                    ]}
+                                    onPress={() =>
+                                      saveAlternative(
+                                        candidateExercise.id
+                                      )
+                                    }
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.exerciseOptionName,
+                                        {
+                                          color: colors.text,
+                                        },
+                                      ]}
+                                    >
+                                      {candidateExercise.name}
+                                    </Text>
+
+                                    {alternativeConflicts.length >
+                                    0 ? (
+                                      <Text
+                                        style={
+                                          styles.optionWarning
+                                        }
+                                      >
+                                        ⚠ También presenta
+                                        coincidencias
+                                      </Text>
+                                    ) : (
+                                      <Text
+                                        style={
+                                          styles.optionSafe
+                                        }
+                                      >
+                                        ✓ Sin conflictos
+                                        detectados
+                                      </Text>
+                                    )}
+                                  </Pressable>
+                                );
+                              })}
+
+                            {/* CANCELAR */}
+
+                            <Pressable
+                              onPress={() =>
+                                setSelectingAlternative(null)
+                              }
+                            >
+                              <Text style={styles.cancelText}>
+                                Cancelar
+                              </Text>
+                            </Pressable>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text style={styles.noConflict}>
+                  ✓ Sin conflictos detectados
+                </Text>
+              )}
+
+              {/*ADAPTACIONES YA PREPARADAS*/}
+
+              {overrides.length > 0 && (
+                <View style={styles.overridesContainer}>
+                  <Text style={styles.overrideTitle}>
+                    ✓ Adaptaciones preparadas
+                  </Text>
+
+                  {overrides.map((override) => {
+                    /*
+                     * Obtenemos el alumno correspondiente
+                     * al clientId del override.
+                     */
+                    const client = clients.find(
+                      (client) =>
+                        client.id === override.clientId
+                    );
+
+                    /*
+                     * Obtenemos el ejercicio alternativo.
+                     */
+                    const replacementExercise = exercises.find(
+                      (exercise) =>
+                        exercise.id ===
+                        override.replacementExerciseId
+                    );
+
+                    if (!client || !replacementExercise) {
+                      return null;
+                    }
+
+                    return (
+                      <View
+                        key={override.id}
+                        style={[
+                          styles.overrideItem,
+                          {
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.overrideClient,
+                            { color: colors.text },
+                          ]}
+                        >
+                          {client.name} {client.surname}
+                        </Text>
+
+                        <Text
+                          style={[
+                            styles.overrideExercise,
+                            {
+                              color: colors.secondaryText,
+                            },
+                          ]}
+                        >
+                          → {replacementExercise.name}
+                        </Text>
+
+                        {override.notes && (
+                          <Text
+                            style={[
+                              styles.overrideNotes,
+                              {
+                                color:
+                                  colors.secondaryText,
+                              },
+                            ]}
+                          >
+                            {override.notes}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* NOTAS DEL EJERCICIO */}
 
               {sessionExercise.notes && (
                 <Text
@@ -183,6 +621,8 @@ export default function PlanSessionScreen() {
           );
         })
       )}
+
+      {/*AÑADIR EJERCICIO */}
 
       <Pressable
         style={({ pressed }) => [
@@ -264,6 +704,144 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginBottom: 20,
   },
+
+  /* CONFLICTOS*/
+
+  warningBox: {
+    marginTop: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+  },
+
+  warningTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#b77900",
+    marginBottom: 8,
+  },
+
+  conflictItem: {
+    marginTop: 8,
+    marginBottom: 6,
+  },
+
+  conflictClient: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+
+  conflictText: {
+    fontSize: 14,
+    marginTop: 2,
+  },
+
+  noConflict: {
+    marginTop: 12,
+    fontSize: 14,
+    color: "#2e8b57",
+    fontWeight: "600",
+  },
+
+  /* BOTÓN ALTERNATIVA*/
+
+  alternativeButton: {
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: "#2563eb",
+    alignSelf: "flex-start",
+  },
+
+  alternativeButtonText: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+
+  /* =====================================================
+     SELECTOR DE EJERCICIO
+  ===================================================== */
+
+  exerciseSelector: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+
+  selectorTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 10,
+  },
+
+  exerciseOption: {
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+
+  exerciseOptionName: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+
+  optionWarning: {
+    color: "#b77900",
+    fontSize: 13,
+    marginTop: 4,
+  },
+
+  optionSafe: {
+    color: "#2e8b57",
+    fontSize: 13,
+    marginTop: 4,
+  },
+
+  cancelText: {
+    color: "#dc2626",
+    fontSize: 14,
+    fontWeight: "600",
+    marginTop: 6,
+  },
+
+  /*ADAPTACIONES*/
+
+  overridesContainer: {
+    marginTop: 14,
+  },
+
+  overrideTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#2e8b57",
+    marginBottom: 8,
+  },
+
+  overrideItem: {
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderTopWidth: 1,
+  },
+
+  overrideClient: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+
+  overrideExercise: {
+    fontSize: 15,
+    marginTop: 3,
+  },
+
+  overrideNotes: {
+    fontSize: 13,
+    marginTop: 4,
+  },
+
+  /*Añadir ejercicio*/
 
   addButton: {
     marginTop: 10,
