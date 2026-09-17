@@ -8,6 +8,7 @@ import {
   useColorScheme,
   View,
 } from "react-native";
+import { SessionExercise } from "../../../types/SessionExercise";
 
 import { ExerciseOverride } from "../../../types/ExerciseOverride";
 import { getExerciseConflicts } from "../../../utils/injuryChecker";
@@ -37,7 +38,7 @@ export default function PlanSessionScreen() {
     primary: "#2563eb",
   };
 
-/* Adaptaciones actuales*/
+  /* Adaptaciones actuales*/
   const [localOverrides, setLocalOverrides] =
     useState<ExerciseOverride[]>(() => [...exerciseOverrides]);
 
@@ -52,8 +53,21 @@ export default function PlanSessionScreen() {
     clientId: number;
   } | null>(null);
 
-  // El id de la URL llega como texto
+  // El id de la sesion llega como texto
   const sessionId = Number(id);
+
+  //Copia local modificable de ejercicios de la sesion
+  const [localSessionExercises, setLocalSessionExercises] =
+    useState<SessionExercise[]>(() =>
+      sessionExercises.filter(
+        (sessionExercise) =>
+          sessionExercise.sessionId === sessionId
+      )
+    );
+
+  //Estado: se esta añadiendo ejercicio?
+  const [isAddingExercise, setIsAddingExercise] =
+    useState(false);
 
   // Buscamos la sesión seleccionada
   const session = trainingSessions.find(
@@ -84,23 +98,18 @@ export default function PlanSessionScreen() {
   // Alumnos pertenecientes a esta clase.
   const classClients = trainingClass
     ? clients.filter((client) =>
-        trainingClass.clientIds.includes(client.id)
-      )
+      trainingClass.clientIds.includes(client.id)
+    )
     : [];
 
-  // Ejercicios planificados para esta sesión.
-  const plannedExercises = sessionExercises
-    .filter(
-      (sessionExercise) =>
-        sessionExercise.sessionId === session.id
-    )
-    .sort((a, b) => a.order - b.order);
+  // Ejercicios planificados para esta sesión (orden alfabetico)
+  const plannedExercises = [...localSessionExercises].sort(
+    (a, b) => a.order - b.order
+  );
 
   /*
    * Guarda una alternativa para el alumno seleccionado.
-   *
    * Si ya existe una adaptación: modificarla
-   *
    * Si no existe:crear nueva
    */
   function saveAlternative(replacementExerciseId: number) {
@@ -112,7 +121,7 @@ export default function PlanSessionScreen() {
       const existingOverride = currentOverrides.find(
         (override) =>
           override.sessionExerciseId ===
-            selectingAlternative.sessionExerciseId &&
+          selectingAlternative.sessionExerciseId &&
           override.clientId === selectingAlternative.clientId
       );
 
@@ -121,9 +130,9 @@ export default function PlanSessionScreen() {
         return currentOverrides.map((override) =>
           override.id === existingOverride.id
             ? {
-                ...override,
-                replacementExerciseId,
-              }
+              ...override,
+              replacementExerciseId,
+            }
             : override
         );
       }
@@ -133,8 +142,8 @@ export default function PlanSessionScreen() {
         currentOverrides.length === 0
           ? 1
           : Math.max(
-              ...currentOverrides.map((override) => override.id)
-            ) + 1;
+            ...currentOverrides.map((override) => override.id)
+          ) + 1;
 
       const newOverride: ExerciseOverride = {
         id: newId,
@@ -154,6 +163,47 @@ export default function PlanSessionScreen() {
     // Cerramos el selector después de guardar.
     setSelectingAlternative(null);
   }
+
+  /**
+   * Funcion añadir ejercicio
+   */
+  function addExercise(exerciseId: number) {
+    setLocalSessionExercises((currentExercises) => {
+
+      //Provisinal, crear id
+      const newId = Math.max(0, ...sessionExercises.map((sessionExercise) => sessionExercise.id),
+        ...currentExercises.map((sessionExercise) => sessionExercise.id)
+      ) + 1;
+
+      //Ejercicio nuevo al final
+      const newOrder = currentExercises.length === 0 ? 1 : Math.max(
+        ...currentExercises.map(
+          (sessionExercise) =>
+            sessionExercise.order
+        )
+      ) + 1;
+
+      //Nuevo ejercicio
+      const newSessionExercise: SessionExercise = {
+        id: newId,
+
+        sessionId,
+
+        exerciseId,
+
+        order: newOrder,
+      };
+
+      return [
+        ...currentExercises,
+        newSessionExercise,
+      ];
+    });
+
+    //Se cierra el selector, estado añadiendo = falso
+    setIsAddingExercise(false);
+  }
+
 
   return (
     <ScrollView
@@ -316,7 +366,7 @@ export default function PlanSessionScreen() {
                     const existingOverride = localOverrides.find(
                       (override) =>
                         override.sessionExerciseId ===
-                          sessionExercise.id &&
+                        sessionExercise.id &&
                         override.clientId === conflict.client.id
                     );
 
@@ -327,9 +377,9 @@ export default function PlanSessionScreen() {
                      */
                     const isSelecting =
                       selectingAlternative?.sessionExerciseId ===
-                        sessionExercise.id &&
+                      sessionExercise.id &&
                       selectingAlternative?.clientId ===
-                        conflict.client.id;
+                      conflict.client.id;
 
                     return (
                       <View
@@ -479,7 +529,7 @@ export default function PlanSessionScreen() {
                                     </Text>
 
                                     {alternativeConflicts.length >
-                                    0 ? (
+                                      0 ? (
                                       <Text
                                         style={
                                           styles.optionWarning
@@ -632,14 +682,93 @@ export default function PlanSessionScreen() {
             opacity: pressed ? 0.8 : 1,
           },
         ]}
-        onPress={() => {
-          console.log("Añadir ejercicio");
-        }}
+        //Al pulsar, cambiar estado
+        onPress={() => setIsAddingExercise((current) => !current)
+        }
       >
         <Text style={styles.addButtonText}>
-          + Añadir ejercicio
+          {isAddingExercise ? "^" : "+ Añadir ejercicio"}
+          
         </Text>
       </Pressable>
+
+      {isAddingExercise && (
+        <View
+          style={[
+            styles.addExerciseContainer,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.addExerciseTitle,
+              { color: colors.text },
+            ]}
+          >
+            Selecciona un ejercicio
+          </Text>
+
+          {exercises.map((candidateExercise) => {
+            /*
+             * Antes de añadir, se comprueban conflictos
+             */
+            const candidateConflicts =
+              getExerciseConflicts(
+                candidateExercise,
+                classClients,
+                injuries
+              );
+
+            return (
+              <Pressable
+                key={candidateExercise.id}
+                style={({ pressed }) => [
+                  styles.exerciseOption,
+                  {
+                    borderColor: colors.border,
+
+                    backgroundColor: pressed
+                      ? isDark
+                        ? "#2a2a2a"
+                        : "#eeeeee"
+                      : colors.card,
+                  },
+                ]}
+                onPress={() =>
+                  addExercise(candidateExercise.id)
+                }
+              >
+                <Text
+                  style={[
+                    styles.exerciseOptionName,
+                    { color: colors.text },
+                  ]}
+                >
+                  {candidateExercise.name}
+                </Text>
+
+                {candidateConflicts.length > 0 ? (
+                  <Text style={styles.optionWarning}>
+                    ⚠ {candidateConflicts.length}{" "}
+                    {candidateConflicts.length === 1
+                      ? "posible conflicto"
+                      : "posibles conflictos"}
+                  </Text>
+                ) : (
+                  <Text style={styles.optionSafe}>
+                    ✓ Sin conflictos detectados
+                  </Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+
     </ScrollView>
   );
 }
@@ -760,9 +889,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
-  /* =====================================================
-     SELECTOR DE EJERCICIO
-  ===================================================== */
+  /* SELECTOR DE EJERCICIO */
 
   exerciseSelector: {
     marginTop: 12,
@@ -854,5 +981,18 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 16,
     fontWeight: "600",
+  },
+
+  addExerciseContainer: {
+    marginTop: 15,
+    padding: 14,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+
+  addExerciseTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    marginBottom: 12,
   },
 });
