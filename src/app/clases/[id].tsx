@@ -1,25 +1,50 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useTheme } from "expo-router/react-navigation";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { clients, trainingClasses, trainingSessions } from "../../data/mockData";
+import {
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    useColorScheme,
+    View,
+} from "react-native";
+
+import {
+    clients,
+    trainingClasses,
+    trainingSessions,
+} from "../../data/mockData";
 
 export default function ClassDetailScreen() {
-
     const { id } = useLocalSearchParams<{ id: string }>();
     const router = useRouter();
-    const { colors } = useTheme();
 
+    const colorScheme = useColorScheme();
+    const isDark = colorScheme === "dark";
+
+    const colors = {
+        background: isDark ? "#121212" : "#f7f7f7",
+        card: isDark ? "#1e1e1e" : "#ffffff",
+        text: isDark ? "#ffffff" : "#111111",
+        secondaryText: isDark ? "#bbbbbb" : "#555555",
+        border: isDark ? "#333333" : "#dddddd",
+        primary: "#2563eb",
+    };
+
+    // El id de la ruta llega como texto.
+    // Lo convertimos a number.
     const classId = Number(id);
 
+    // Buscamos la clase cuyo id coincida.
     const trainingClass = trainingClasses.find(
         (trainingClass) => trainingClass.id === classId
     );
 
+    // Por si se intenta abrir una clase que no existe.
     if (!trainingClass) {
         return (
             <View
                 style={[
-                    styles.container,
+                    styles.errorContainer,
                     { backgroundColor: colors.background },
                 ]}
             >
@@ -30,19 +55,26 @@ export default function ClassDetailScreen() {
         );
     }
 
+    // Obtenemos los alumnos que pertenecen a esta clase.
     const classClients = clients.filter((client) =>
         trainingClass.clientIds.includes(client.id)
     );
 
+    // Obtenemos las sesiones que pertenecen a esta clase.
     const classSessions = trainingSessions.filter(
-        (session) => session.trainingClassId === trainingClass.id
+        (session) =>
+            session.trainingClassId === trainingClass.id
     );
 
     return (
         <ScrollView
-            style={{ backgroundColor: colors.background }}
+            style={{
+                backgroundColor: colors.background,
+            }}
             contentContainerStyle={styles.container}
         >
+            {/* INFORMACIÓN DE LA CLASE */}
+
             <Text
                 style={[
                     styles.title,
@@ -55,12 +87,15 @@ export default function ClassDetailScreen() {
             <Text
                 style={[
                     styles.schedule,
-                    { color: colors.text },
+                    { color: colors.secondaryText },
                 ]}
             >
-                {trainingClass.dayOfWeek} · {trainingClass.startTime} -{" "}
+                {trainingClass.dayOfWeek} ·{" "}
+                {trainingClass.startTime} -{" "}
                 {trainingClass.endTime}
             </Text>
+
+            {/* ALUMNOS */}
 
             <Text
                 style={[
@@ -95,7 +130,7 @@ export default function ClassDetailScreen() {
                         <Text
                             style={[
                                 styles.notes,
-                                { color: colors.text },
+                                { color: colors.secondaryText },
                             ]}
                         >
                             {client.notes}
@@ -103,6 +138,8 @@ export default function ClassDetailScreen() {
                     )}
                 </View>
             ))}
+
+            {/* SESIONES */}
 
             <Text
                 style={[
@@ -136,7 +173,7 @@ export default function ClassDetailScreen() {
                     <Text
                         style={[
                             styles.sessionStatus,
-                            { color: colors.text },
+                            { color: colors.secondaryText },
                         ]}
                     >
                         Estado: {session.status}
@@ -174,60 +211,68 @@ const styles = StyleSheet.create({
         padding: 20,
     },
 
+    errorContainer: {
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+
     title: {
         fontSize: 28,
         fontWeight: "bold",
     },
 
-    schedule: { //Horario
+    schedule: {
+        fontSize: 16,
+        marginTop: 5,
+        marginBottom: 25,
+    },
+
+    sectionTitle: {
         fontSize: 22,
         fontWeight: "bold",
         marginTop: 20,
         marginBottom: 12,
     },
 
-    sectionTitle: { //Titulo de sección
-    fontSize: 22,
-    fontWeight: "bold",
-    marginTop: 20,
-    marginBottom: 12,
-  },
-
-    card: { 
+    card: {
         padding: 16,
         borderWidth: 1,
         borderRadius: 12,
         marginBottom: 12,
     },
 
-    clientName: { //Nombre cliente
+    clientName: {
         fontSize: 18,
         fontWeight: "600",
     },
 
-    notes: { //Notas
-        fontSize: 14, 
+    notes: {
+        fontSize: 14,
         marginTop: 5,
     },
 
-    sessionDate: { //Fecha de la sesión
+    sessionDate: {
         fontSize: 18,
         fontWeight: "600",
     },
 
-    sessionStatus: { //Estado de la sesión
+    sessionStatus: {
+        fontSize: 14,
         marginTop: 5,
         marginBottom: 15,
     },
 
-    button: { //Botón
-        padding: 12,
+    button: {
+        paddingVertical: 12,
+        paddingHorizontal: 16,
         borderRadius: 8,
         alignItems: "center",
     },
 
-    buttonText: { //Texto del botón
+    buttonText: {
         color: "#ffffff",
+        fontSize: 15,
         fontWeight: "600",
     },
 });
