@@ -3,5 +3,11 @@ export interface Exercise{
     id: number;
     name: string;
     description?: string;
-    bodyRegions: string[]; //Colección de partes del cuerpo implicadas
+    muscles: string[]; //Musculos involucrados
+    joints: string[]; //Articulaciones involucradas
+    category: ExerciseCategory; //Categoria de ejercicio
 }
+
+//Categorias provisionales
+export type ExerciseCategory = "pierna" | "empuje" | "tiron" | "core" | "cardio"
+                            | "movilidad" | "cuerpo_completo";

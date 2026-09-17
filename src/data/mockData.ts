@@ -47,81 +47,18 @@ export const injuries: Injury[] = [
     clientId: 1,
     name: "Molestias hombro derecho",
     description: "Molestias al elevar el brazo",
-    bodyRegions: ["hombro"],
+    muscles: ["deltoides anterior"],
+    joints: ["hombro"]
   },
   {
     id: 2,
     clientId: 2,
     name: "Molestias rodilla izquierda",
-    bodyRegions: ["rodilla"],
+    muscles: [],
+    joints: ["rodilla"]
   },
 ];
 
-
-/* =====================================================
-   EJERCICIOS DISPONIBLES
-===================================================== */
-
-export const exercises: Exercise[] = [
-  {
-    id: 1,
-    name: "Sentadilla",
-    bodyRegions: [
-      "rodilla",
-      "cuadriceps",
-      "gluteos",
-      "cadera",
-    ],
-  },
-
-  {
-    id: 2,
-    name: "Press banca",
-    bodyRegions: [
-      "pectoral",
-      "hombro",
-      "triceps",
-      "codo",
-    ],
-  },
-
-  {
-    id: 3,
-    name: "Remo",
-    bodyRegions: [
-      "espalda",
-      "biceps",
-      "hombro",
-    ],
-  },
-
-  {
-    id: 4,
-    name: "Plancha",
-    bodyRegions: [
-      "core",
-      "hombro",
-    ],
-  },
-
-  {
-    id: 5,
-    name: "Hip thrust",
-    bodyRegions: [
-      "gluteos",
-      "cadera",
-    ],
-  },
-
-  {
-    id: 6,
-    name: "Press tríceps en polea",
-    bodyRegions: [
-      "triceps",
-      "codo",
-    ],
-  },
-];
 
 
 /* =====================================================

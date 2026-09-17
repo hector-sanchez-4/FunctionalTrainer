@@ -4,5 +4,6 @@ export interface Injury{
     clientId: number;
     name: string;
     description?: string;
-    bodyRegions: string[]; //Colección de partes del cuerpo afectadas
+    muscles: string[]; //Músculos afectados
+    joints: string[]; //Articulaciones afectadas
 }

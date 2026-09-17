@@ -6,14 +6,15 @@ import { Injury } from "../types/Injury";
 export interface ExerciseConflict {
     client: Client;
     injury: Injury;
-    matchingRegions: string[];
+    matchingMuscles: string[];
+    matchingJoints: string[];
 }
 
 /**
- * Normalizar nombre de la zona (mayusculas, espacios...)
+ * Normalizar nombre de la zona (mayusculas, espacios, acentos,...)
  */
-function normalizeRegion(region: string): string {
-    return region.trim().toLowerCase();
+function normalizeName(name: string): string {
+    return name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
 /**
@@ -24,7 +25,8 @@ export function getExerciseConflicts(exercise: Exercise, clients: Client[], inju
     const conflicts: ExerciseConflict[] = [];
 
     //Obtenemos zonas implicadas por el ejercicio y normalizamos
-    const exerciseRegions = exercise.bodyRegions.map(normalizeRegion);
+    const exerciseMuscles = exercise.muscles.map(normalizeName);
+    const exerciseJoints = exercise.joints.map(normalizeName);
 
     //Recorrer todos los alumnos de la clase
     clients.forEach((client) => {
@@ -34,13 +36,17 @@ export function getExerciseConflicts(exercise: Exercise, clients: Client[], inju
 
         //Analizar cada lesion del alumno
         clientInjuries.forEach((injury) => {
-            //Buscar que zonas de la lesion aparecen implicadas por el ejercicio
-            const matchingRegions = injury.bodyRegions.filter((region) => exerciseRegions.includes(normalizeRegion(region))
+            //Buscar musculos de la lesion aparecen implicadas por el ejercicio
+            const matchingMuscles = injury.muscles.filter((muscle) => exerciseMuscles.includes(normalizeName(muscle))
+            );
+
+            //Buscar articulaciones de la lesion aparecen implicadas por el ejercicio
+            const matchingJoints = injury.joints.filter((joint) => exerciseJoints.includes(normalizeName(joint))
             );
 
             //Si existe alguna coincidencia se guarda el conflicto
-            if (matchingRegions.length > 0) {
-                conflicts.push({ client, injury, matchingRegions });
+            if (matchingMuscles.length > 0 || matchingJoints.length > 0) {
+                conflicts.push({ client, injury, matchingMuscles, matchingJoints});
             }
         });
     });

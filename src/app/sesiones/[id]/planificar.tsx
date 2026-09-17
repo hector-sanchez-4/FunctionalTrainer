@@ -16,12 +16,13 @@ import { getExerciseConflicts } from "../../../utils/injuryChecker";
 import {
   clients,
   exerciseOverrides,
-  exercises,
   injuries,
   sessionExercises,
   trainingClasses,
   trainingSessions,
 } from "../../../data/mockData";
+
+import {exercises} from "../../../data/exerciseCatalog";
 
 export default function PlanSessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -411,15 +412,29 @@ export default function PlanSessionScreen() {
 
                         {/* ZONA COINCIDENTE */}
 
-                        <Text
-                          style={[
-                            styles.conflictText,
-                            { color: colors.secondaryText },
-                          ]}
-                        >
-                          Zona coincidente:{" "}
-                          {conflict.matchingRegions.join(", ")}
-                        </Text>
+                        {conflict.matchingMuscles.length > 0 && (
+                          <Text
+                            style={[
+                              styles.conflictText,
+                              { color: colors.secondaryText },
+                            ]}
+                          >
+                            Músculos coincidentes:{" "}
+                            {conflict.matchingMuscles.join(", ")}
+                          </Text>
+                        )}
+
+                        {conflict.matchingJoints.length > 0 && (
+                          <Text
+                            style={[
+                              styles.conflictText,
+                              { color: colors.secondaryText },
+                            ]}
+                          >
+                            Articulaciones coincidentes:{" "}
+                            {conflict.matchingJoints.join(", ")}
+                          </Text>
+                        )}
 
                         {/* BOTÓN ELEGIR / CAMBIAR ALTERNATIVA */}
 
@@ -688,7 +703,7 @@ export default function PlanSessionScreen() {
       >
         <Text style={styles.addButtonText}>
           {isAddingExercise ? "^" : "+ Añadir ejercicio"}
-          
+
         </Text>
       </Pressable>
 
