@@ -5,9 +5,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useColorScheme,
   View,
 } from "react-native";
+import ExerciseSelector from "../../../components/ExerciseSelector";
 import { SessionExercise } from "../../../types/SessionExercise";
 
 import { ExerciseOverride } from "../../../types/ExerciseOverride";
@@ -22,7 +24,7 @@ import {
   trainingSessions,
 } from "../../../data/mockData";
 
-import {exercises} from "../../../data/exerciseCatalog";
+import { exercises } from "../../../data/exerciseCatalog";
 
 export default function PlanSessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -66,7 +68,20 @@ export default function PlanSessionScreen() {
       )
     );
 
-  //Estado: se esta añadiendo ejercicio?
+  //Estado editando
+  const [editingExerciseId, setEditingExerciseId] = useState<number | null>(null);
+
+  //Estado editando series
+  const [editSets, setEditSets] = useState("");
+
+  //Estado editando repeticiones
+  const [editReps, setEditReps] = useState("");
+
+  //Estado editando notas
+  const [editNotes, setEditNotes] = useState("");
+
+
+  //Estado añadiendo ejercicio
   const [isAddingExercise, setIsAddingExercise] =
     useState(false);
 
@@ -205,6 +220,94 @@ export default function PlanSessionScreen() {
     setIsAddingExercise(false);
   }
 
+  /**
+   * FUnción eliminar ejercicio de una sesión
+   */
+  function removeExercise(sessionExerciseId: number) {
+    setLocalSessionExercises((currentExercises) => {
+      const filteredExercises = currentExercises.filter(
+        (sessionExercise) =>
+          sessionExercise.id !== sessionExerciseId
+      );
+
+      return filteredExercises
+        .sort((a, b) => a.order - b.order)
+        .map((sessionExercise, index) => ({
+          ...sessionExercise,
+          order: index + 1,
+        }));
+    });
+
+    //Elimina también las adaptaciones asociadas al ejercicio
+    setLocalOverrides((currentOverrides) =>
+      currentOverrides.filter(
+        (override) =>
+          override.sessionExerciseId !== sessionExerciseId
+      )
+    );
+  }
+
+  /**
+   * Función editar ejercicio
+   */
+  function startEditingExercise(
+    sessionExercise: SessionExercise
+  ) {
+    setEditingExerciseId(sessionExercise.id);
+
+    setEditSets(
+      sessionExercise.sets !== undefined
+        ? sessionExercise.sets.toString()
+        : ""
+    );
+
+    setEditReps(
+      sessionExercise.reps !== undefined
+        ? sessionExercise.reps.toString()
+        : ""
+    );
+
+    setEditNotes(sessionExercise.notes ?? "");
+  }
+
+  /**
+   * Función guardar cambios
+   */
+  function saveExerciseChanges() {
+    if (editingExerciseId === null) {
+      return;
+    }
+
+    setLocalSessionExercises((currentExercises) =>
+      currentExercises.map((sessionExercise) => {
+        if (sessionExercise.id !== editingExerciseId) {
+          return sessionExercise;
+        }
+
+        return {
+          ...sessionExercise,
+
+          sets:
+            editSets.trim() === ""
+              ? undefined
+              : Number(editSets),
+
+          reps:
+            editReps.trim() === ""
+              ? undefined
+              : Number(editReps),
+
+          notes:
+            editNotes.trim() === ""
+              ? undefined
+              : editNotes.trim(),
+        };
+      })
+    );
+
+    setEditingExerciseId(null);
+  }
+
 
   return (
     <ScrollView
@@ -269,10 +372,8 @@ export default function PlanSessionScreen() {
         </Text>
       ) : (
         plannedExercises.map((sessionExercise) => {
-          /*
-           * Obtenemos la información completa del ejercicio
-           * utilizando su exerciseId.
-           */
+
+          //Obtenemos la información completa del ejercicio utilizando su exerciseId
           const exercise = exercises.find(
             (exercise) =>
               exercise.id === sessionExercise.exerciseId
@@ -300,6 +401,11 @@ export default function PlanSessionScreen() {
             (override) =>
               override.sessionExerciseId === sessionExercise.id
           );
+
+          /*
+          *Editando
+          */
+          const isEditing = editingExerciseId === sessionExercise.id;
 
           return (
             <View
@@ -337,6 +443,140 @@ export default function PlanSessionScreen() {
                     {sessionExercise.reps} repeticiones
                   </Text>
                 )}
+
+              {/*EDICION DE EJERCICIO*/}
+
+              {isEditing && (
+                <View
+                  style={[
+                    styles.editContainer,
+                    {
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.editLabel,
+                      { color: colors.text },
+                    ]}
+                  >
+                    Series
+                  </Text>
+
+                  <TextInput
+                    style={[
+                      styles.editInput,
+                      {
+                        color: colors.text,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    keyboardType="numeric"
+                    value={editSets}
+                    onChangeText={setEditSets}
+                    placeholder="Ej: 4"
+                    placeholderTextColor={colors.secondaryText}
+                  />
+
+                  <Text
+                    style={[
+                      styles.editLabel,
+                      { color: colors.text },
+                    ]}
+                  >
+                    Repeticiones
+                  </Text>
+
+                  <TextInput
+                    style={[
+                      styles.editInput,
+                      {
+                        color: colors.text,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    keyboardType="numeric"
+                    value={editReps}
+                    onChangeText={setEditReps}
+                    placeholder="Ej: 10"
+                    placeholderTextColor={colors.secondaryText}
+                  />
+
+                  <Text
+                    style={[
+                      styles.editLabel,
+                      { color: colors.text },
+                    ]}
+                  >
+                    Notas
+                  </Text>
+
+                  <TextInput
+                    style={[
+                      styles.editInput,
+                      styles.notesInput,
+                      {
+                        color: colors.text,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    value={editNotes}
+                    onChangeText={setEditNotes}
+                    placeholder="Notas del entrenador..."
+                    placeholderTextColor={colors.secondaryText}
+                    multiline
+                  />
+
+                  <View style={styles.editActions}>
+                    <Pressable
+                      style={styles.saveButton}
+                      onPress={saveExerciseChanges}
+                    >
+                      <Text style={styles.saveButtonText}>
+                        Guardar
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.cancelEditButton}
+                      onPress={() =>
+                        setEditingExerciseId(null)
+                      }
+                    >
+                      <Text style={styles.cancelEditText}>
+                        Cancelar
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+
+              {/*BOTONES ELIMINAR Y EDITAR EJERCICIO*/}
+              <View style={styles.exerciseActions}>
+                <Pressable
+                  style={styles.editButton}
+                  onPress={() =>
+                    startEditingExercise(sessionExercise)
+                  }
+                >
+                  <Text style={styles.editButtonText}>
+                    Editar
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.deleteButton}
+                  onPress={() =>
+                    removeExercise(sessionExercise.id)
+                  }
+                >
+                  <Text style={styles.deleteButtonText}>
+                    Eliminar
+                  </Text>
+                </Pressable>
+              </View>
 
               {/*CONFLICTOS*/}
 
@@ -446,139 +686,58 @@ export default function PlanSessionScreen() {
                             },
                           ]}
                           onPress={() =>
-                            setSelectingAlternative({
-                              sessionExerciseId:
-                                sessionExercise.id,
+                            setSelectingAlternative((current) => {
+                              const isCurrentSelector =
+                                current?.sessionExerciseId === sessionExercise.id &&
+                                current?.clientId === conflict.client.id;
 
-                              clientId:
-                                conflict.client.id,
+                              if (isCurrentSelector) {
+                                return null;
+                              }
+
+                              return {
+                                sessionExerciseId: sessionExercise.id,
+                                clientId: conflict.client.id,
+                              };
                             })
                           }
                         >
-                          <Text
-                            style={
-                              styles.alternativeButtonText
-                            }
-                          >
-                            {existingOverride
-                              ? "Cambiar alternativa"
-                              : "Elegir alternativa"}
+                          <Text style={styles.alternativeButtonText}>
+                            {isSelecting
+                              ? "Cerrar"
+                              : existingOverride
+                                ? "Cambiar alternativa"
+                                : "Elegir alternativa"}
                           </Text>
                         </Pressable>
 
                         {/*SELECTOR DE EJERCICIO ALTERNATIVO */}
 
                         {isSelecting && (
-                          <View
-                            style={[
-                              styles.exerciseSelector,
-                              {
-                                borderColor: colors.border,
-                              },
+                          <ExerciseSelector
+                            title={`Alternativa para ${conflict.client.name}`}
+                            exercises={exercises}
+
+                            clients={[
+                              conflict.client,
                             ]}
-                          >
-                            <Text
-                              style={[
-                                styles.selectorTitle,
-                                { color: colors.text },
-                              ]}
-                            >
-                              Selecciona un ejercicio:
-                            </Text>
 
-                            {/*
-                             * Mostramos todos los ejercicios
-                             * excepto el ejercicio original
-                             */}
-                            {exercises
-                              .filter(
-                                (candidateExercise) =>
-                                  candidateExercise.id !==
-                                  exercise.id
+                            injuries={injuries}
+
+                            excludeExerciseId={
+                              exercise.id
+                            }
+
+                            onSelect={(selectedExercise) =>
+                              saveAlternative(
+                                selectedExercise.id
                               )
-                              .map((candidateExercise) => {
-                                /*
-                                 * Antes de elegir la alternativa
-                                 * comprobamos si también presenta
-                                 * conflictos para este alumno
-                                 */
-                                const alternativeConflicts =
-                                  getExerciseConflicts(
-                                    candidateExercise,
-                                    [conflict.client],
-                                    injuries
-                                  );
+                            }
 
-                                return (
-                                  <Pressable
-                                    key={candidateExercise.id}
-                                    style={({ pressed }) => [
-                                      styles.exerciseOption,
-                                      {
-                                        borderColor:
-                                          colors.border,
-
-                                        backgroundColor:
-                                          pressed
-                                            ? isDark
-                                              ? "#2a2a2a"
-                                              : "#eeeeee"
-                                            : colors.card,
-                                      },
-                                    ]}
-                                    onPress={() =>
-                                      saveAlternative(
-                                        candidateExercise.id
-                                      )
-                                    }
-                                  >
-                                    <Text
-                                      style={[
-                                        styles.exerciseOptionName,
-                                        {
-                                          color: colors.text,
-                                        },
-                                      ]}
-                                    >
-                                      {candidateExercise.name}
-                                    </Text>
-
-                                    {alternativeConflicts.length >
-                                      0 ? (
-                                      <Text
-                                        style={
-                                          styles.optionWarning
-                                        }
-                                      >
-                                        ⚠ También presenta
-                                        coincidencias
-                                      </Text>
-                                    ) : (
-                                      <Text
-                                        style={
-                                          styles.optionSafe
-                                        }
-                                      >
-                                        ✓ Sin conflictos
-                                        detectados
-                                      </Text>
-                                    )}
-                                  </Pressable>
-                                );
-                              })}
-
-                            {/* CANCELAR */}
-
-                            <Pressable
-                              onPress={() =>
-                                setSelectingAlternative(null)
-                              }
-                            >
-                              <Text style={styles.cancelText}>
-                                Cancelar
-                              </Text>
-                            </Pressable>
-                          </View>
+                            onCancel={() =>
+                              setSelectingAlternative(null)
+                            }
+                          />
                         )}
                       </View>
                     );
@@ -708,79 +867,18 @@ export default function PlanSessionScreen() {
       </Pressable>
 
       {isAddingExercise && (
-        <View
-          style={[
-            styles.addExerciseContainer,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.addExerciseTitle,
-              { color: colors.text },
-            ]}
-          >
-            Selecciona un ejercicio
-          </Text>
-
-          {exercises.map((candidateExercise) => {
-            /*
-             * Antes de añadir, se comprueban conflictos
-             */
-            const candidateConflicts =
-              getExerciseConflicts(
-                candidateExercise,
-                classClients,
-                injuries
-              );
-
-            return (
-              <Pressable
-                key={candidateExercise.id}
-                style={({ pressed }) => [
-                  styles.exerciseOption,
-                  {
-                    borderColor: colors.border,
-
-                    backgroundColor: pressed
-                      ? isDark
-                        ? "#2a2a2a"
-                        : "#eeeeee"
-                      : colors.card,
-                  },
-                ]}
-                onPress={() =>
-                  addExercise(candidateExercise.id)
-                }
-              >
-                <Text
-                  style={[
-                    styles.exerciseOptionName,
-                    { color: colors.text },
-                  ]}
-                >
-                  {candidateExercise.name}
-                </Text>
-
-                {candidateConflicts.length > 0 ? (
-                  <Text style={styles.optionWarning}>
-                    ⚠ {candidateConflicts.length}{" "}
-                    {candidateConflicts.length === 1
-                      ? "posible conflicto"
-                      : "posibles conflictos"}
-                  </Text>
-                ) : (
-                  <Text style={styles.optionSafe}>
-                    ✓ Sin conflictos detectados
-                  </Text>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
+        <ExerciseSelector
+          title="Añadir ejercicio"
+          exercises={exercises}
+          clients={classClients}
+          injuries={injuries}
+          onSelect={(exercise) =>
+            addExercise(exercise.id)
+          }
+          onCancel={() =>
+            setIsAddingExercise(false)
+          }
+        />
       )}
 
 
@@ -1009,5 +1107,100 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
     marginBottom: 12,
+  },
+
+  /*Eliminar ejercicio*/
+  exerciseActions: {
+    marginTop: 16,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+  },
+
+  deleteButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#dc2626",
+  },
+
+  deleteButtonText: {
+    color: "#dc2626",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+
+  /*Editar ejercicio*/
+  exerciseActions: {
+    marginTop: 16,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 10,
+  },
+
+  editButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#2563eb",
+  },
+
+  editButtonText: {
+    color: "#2563eb",
+    fontWeight: "600",
+  },
+
+  editContainer: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+
+  editLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 5,
+    marginTop: 8,
+  },
+
+  editInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+
+  notesInput: {
+    minHeight: 80,
+    textAlignVertical: "top",
+  },
+
+  editActions: {
+    flexDirection: "row",
+    marginTop: 14,
+    gap: 10,
+  },
+
+  saveButton: {
+    backgroundColor: "#2563eb",
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
+
+  saveButtonText: {
+    color: "#ffffff",
+    fontWeight: "600",
+  },
+
+  cancelEditButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+
+  cancelEditText: {
+    color: "#dc2626",
+    fontWeight: "600",
   },
 });
