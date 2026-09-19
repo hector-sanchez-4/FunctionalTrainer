@@ -308,6 +308,57 @@ export default function PlanSessionScreen() {
     setEditingExerciseId(null);
   }
 
+  /**
+   * Función para subir o bajar ejercicios con flechas
+   */
+  function moveExercise(
+    sessionExerciseId: number,
+    direction: "up" | "down"
+  ) {
+    setLocalSessionExercises((currentExercises) => {
+      //Ordenamos los ejercicios
+      const orderedExercises = [...currentExercises].sort(
+        (a, b) => a.order - b.order
+      );
+
+      // Buscamos la posición del ejercicio a mover
+      const currentIndex = orderedExercises.findIndex(
+        (exercise) => exercise.id === sessionExerciseId
+      );
+
+      if (currentIndex === -1) {
+        return currentExercises;
+      }
+
+      const targetIndex =
+        direction === "up"
+          ? currentIndex - 1
+          : currentIndex + 1;
+
+      //Si intentamos subir el primero o bajar el último, no hace nada
+      if (
+        targetIndex < 0 ||
+        targetIndex >= orderedExercises.length
+      ) {
+        return currentExercises;
+      }
+
+      //Intercambiamos los dos ejercicios
+      const temp = orderedExercises[currentIndex];
+
+      orderedExercises[currentIndex] =
+        orderedExercises[targetIndex];
+
+      orderedExercises[targetIndex] = temp;
+
+      //Recalculamos los números de orden
+      return orderedExercises.map((exercise, index) => ({
+        ...exercise,
+        order: index + 1,
+      }));
+    });
+  }
+
 
   return (
     <ScrollView
@@ -407,6 +458,20 @@ export default function PlanSessionScreen() {
           */
           const isEditing = editingExerciseId === sessionExercise.id;
 
+          /*
+          * Calcular si un ejercicio es primero o último (para ordenar)
+          */
+          const exerciseIndex = plannedExercises.findIndex(
+            (item) => item.id === sessionExercise.id
+          );
+
+          const isFirstExercise = exerciseIndex === 0;
+
+          const isLastExercise =
+            exerciseIndex === plannedExercises.length - 1;
+
+
+
           return (
             <View
               key={sessionExercise.id}
@@ -418,16 +483,71 @@ export default function PlanSessionScreen() {
                 },
               ]}
             >
-              {/* NOMBRE DEL EJERCICIO */}
+              {/* NOMBRE DEL EJERCICIO  Y FLECHAS PARA ORDENAR*/}
 
-              <Text
-                style={[
-                  styles.exerciseName,
-                  { color: colors.text },
-                ]}
-              >
-                {sessionExercise.order}. {exercise.name}
-              </Text>
+              <View style={styles.exerciseHeader}>
+                <Text
+                  style={[
+                    styles.exerciseName,
+                    {
+                      color: colors.text,
+                      flex: 1,
+                    },
+                  ]}
+                >
+                  {sessionExercise.order}. {exercise.name}
+                </Text>
+
+                <View style={styles.orderControls}>
+                  {!isFirstExercise && (
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.orderButton,
+                        {
+                          borderColor: colors.text,
+                          opacity: pressed ? 0.5 : 1,
+                        },
+                      ]}
+                      onPress={() =>
+                        moveExercise(sessionExercise.id, "up")
+                      }
+                    >
+                      <Text
+                        style={[
+                          styles.orderButtonText,
+                          { color: colors.text },
+                        ]}
+                      >
+                        ↑
+                      </Text>
+                    </Pressable>
+                  )}
+
+                  {!isLastExercise && (
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.orderButton,
+                        {
+                          borderColor: colors.text,
+                          opacity: pressed ? 0.5 : 1,
+                        },
+                      ]}
+                      onPress={() =>
+                        moveExercise(sessionExercise.id, "down")
+                      }
+                    >
+                      <Text
+                        style={[
+                          styles.orderButtonText,
+                          { color: colors.text },
+                        ]}
+                      >
+                        ↓
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
 
               {/* SERIES Y REPETICIONES */}
 
@@ -1110,11 +1230,11 @@ const styles = StyleSheet.create({
   },
 
   /*Eliminar ejercicio*/
-  exerciseActions: {
+  /*exerciseActions: {
     marginTop: 16,
     flexDirection: "row",
     justifyContent: "flex-end",
-  },
+  },*/
 
   deleteButton: {
     paddingVertical: 8,
@@ -1203,4 +1323,35 @@ const styles = StyleSheet.create({
     color: "#dc2626",
     fontWeight: "600",
   },
+
+  /*Cabecera de ejercicio*/
+  exerciseHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+
+  /*Botones de orden*/
+  orderControls: {
+    flexDirection: "row",
+    gap: 8,
+    marginLeft: 12,
+  },
+
+  orderButton: {
+    width: 34,
+    height: 34,
+    borderWidth: 1,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  orderButtonText: {
+    fontSize: 20,
+    fontWeight: "700",
+  },
+
+
 });
