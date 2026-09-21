@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-naviga
 import { Stack } from "expo-router";
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
+import { ClientsProvider } from "../context/ClientsContext";
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
@@ -11,37 +12,39 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      
-    <Stack>
-      <Stack.Screen
-      name="index"
-      options={{
-        title: "Inicio",
-      }}
-      />
+    <ClientsProvider>
+      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <AnimatedSplashOverlay />
 
-      <Stack.Screen
-      name="clases/index"
-      options={{
-        title: "Mis clases",
-      }}
-      />
-      <Stack.Screen
-          name="clases/[id]"
-          options={{
-            title: "Detalle de clase",
-          }}
-        />
+        <Stack>
+          <Stack.Screen
+            name="index"
+            options={{
+              title: "Inicio",
+            }}
+          />
 
-        <Stack.Screen
-          name="sesiones/[id]/planificar"
-          options={{
-            title: "Planificar entrenamiento",
-          }}
-        />
-      </Stack>
-    </ThemeProvider>
+          <Stack.Screen
+            name="clases/index"
+            options={{
+              title: "Mis clases",
+            }}
+          />
+          <Stack.Screen
+            name="clases/[id]"
+            options={{
+              title: "Detalle de clase",
+            }}
+          />
+
+          <Stack.Screen
+            name="sesiones/[id]/planificar"
+            options={{
+              title: "Planificar entrenamiento",
+            }}
+          />
+        </Stack>
+      </ThemeProvider>
+    </ClientsProvider>
   );
 }
