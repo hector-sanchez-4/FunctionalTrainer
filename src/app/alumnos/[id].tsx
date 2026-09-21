@@ -14,13 +14,16 @@ import {
 } from "react-native";
 
 import InjuryForm from "../../components/InjuryForm";
-import { clients, injuries } from "../../data/mockData";
+import { injuries } from "../../data/mockData";
+import { useClients } from "../../context/ClientsContext";
 import { Injury } from "../../types/Injury";
 
 
 
 export default function ClientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+
+  const {clients} = useClients();
 
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
