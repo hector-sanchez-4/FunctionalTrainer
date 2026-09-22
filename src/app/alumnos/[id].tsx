@@ -14,16 +14,17 @@ import {
 } from "react-native";
 
 import InjuryForm from "../../components/InjuryForm";
-import { injuries } from "../../data/mockData";
 import { useClients } from "../../context/ClientsContext";
-import { Injury } from "../../types/Injury";
+import { useInjuries } from "../../context/InjuriesContext";
 
 
 
 export default function ClientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const {clients} = useClients();
+  const { clients, updateClient } = useClients();
+
+  const { injuries, addInjury, updateInjury, deleteInjury } = useInjuries();
 
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -37,38 +38,29 @@ export default function ClientDetailScreen() {
     primary: "#2563eb",
   };
 
-  // El id llega desde la ruta como texto.
+  // El id del cliente llega desde la ruta como texto.
   const clientId = Number(id);
 
-  /*
-   * Guardamos las lesiones de este alumno en estado local
-   * para poder añadir, editar y eliminar lesiones.
-   */
-  const [localInjuries, setLocalInjuries] =
-    useState<Injury[]>(() =>
-      injuries.filter(
-        (injury) => injury.clientId === clientId
-      )
-    );
+  //Lesiones del cliente
+  const clientInjuries = injuries.filter((injury) => injury.clientId === clientId);
+
 
   /*
    * Controla si está abierto el formulario
    * para añadir una nueva lesión.
    */
-  const [isAddingInjury, setIsAddingInjury] =
-    useState(false);
+  const [isAddingInjury, setIsAddingInjury] = useState(false);
 
   /*
    * Notas actuales del alumno
    */
-  const [localNotes, setLocalNotes] =
-    useState(() => {
-      const currentClient = clients.find(
-        (client) => client.id === clientId
-      );
+  const [localNotes, setLocalNotes] = useState(() => {
+    const currentClient = clients.find(
+      (client) => client.id === clientId
+    );
 
-      return currentClient?.notes ?? "";
-    });
+    return currentClient?.notes ?? "";
+  });
 
   /*
    * Controla si estamos editando las notas.
@@ -113,94 +105,7 @@ export default function ClientDetailScreen() {
     );
   }
 
-  /*
-   * Añade una nueva lesión al estado local.
-   */
-  function addInjury(data: {
-    name: string;
-    description?: string;
-    affectedMuscles: string[];
-    affectedJoints: string[];
-  }) {
-    /*
-     * Generamos un id temporal.
-     *
-     * Cuando utilicemos Supabase,
-     * el id vendrá de la base de datos.
-     */
-    const newId =
-      Math.max(
-        0,
-        ...injuries.map((injury) => injury.id),
-        ...localInjuries.map((injury) => injury.id)
-      ) + 1;
 
-    const newInjury: Injury = {
-      id: newId,
-      clientId: clientId,
-      name: data.name,
-      description: data.description,
-      muscles: data.affectedMuscles,
-      joints: data.affectedJoints,
-    };
-
-    setLocalInjuries((currentInjuries) => [
-      ...currentInjuries,
-      newInjury,
-    ]);
-
-    setIsAddingInjury(false);
-  }
-
-  /*
-   * Actualiza una lesión existente.
-   */
-  function updateInjury(
-    injuryId: number,
-    data: {
-      name: string;
-      description?: string;
-      affectedMuscles: string[];
-      affectedJoints: string[];
-    }
-  ) {
-    setLocalInjuries((currentInjuries) =>
-      currentInjuries.map((injury) => {
-        if (injury.id !== injuryId) {
-          return injury;
-        }
-
-        return {
-          ...injury,
-          name: data.name,
-          description: data.description,
-          affectedMuscles: data.affectedMuscles,
-          affectedJoints: data.affectedJoints,
-        };
-      })
-    );
-
-    setEditingInjuryId(null);
-  }
-
-  /*
-   * Elimina una lesión.
-   */
-  function removeInjury(injuryId: number) {
-    setLocalInjuries((currentInjuries) =>
-      currentInjuries.filter(
-        (injury) => injury.id !== injuryId
-      )
-    );
-
-    /*
-     * Si estábamos editando esa misma lesión,
-     * cerramos también el formulario.
-     */
-    if (editingInjuryId === injuryId) {
-      setEditingInjuryId(null);
-    }
-  }
 
   /*
  * Comienza la edición de las notas.
@@ -214,7 +119,23 @@ export default function ClientDetailScreen() {
    * Guarda las notas.
    */
   function saveNotes() {
-    setLocalNotes(editNotes.trim());
+    if (!client) {
+      return;
+    }
+
+    const newNotes = editNotes.trim();
+
+    setLocalNotes(newNotes);
+
+    updateClient(client.id, {
+      name: client.name,
+      surname: client.surname,
+      notes:
+        newNotes === ""
+          ? undefined
+          : newNotes,
+    });
+
     setIsEditingNotes(false);
   }
 
@@ -253,106 +174,106 @@ export default function ClientDetailScreen() {
       ================================= */}
 
       <Text
-  style={[
-    styles.sectionTitle,
-    {
-      color: colors.text,
-    },
-  ]}
->
-  Notas
-</Text>
-
-<View
-  style={[
-    styles.card,
-    {
-      backgroundColor: colors.card,
-      borderColor: colors.border,
-    },
-  ]}
->
-  {isEditingNotes ? (
-    <>
-      <TextInput
         style={[
-          styles.notesInput,
+          styles.sectionTitle,
           {
             color: colors.text,
-            borderColor: colors.border,
-            backgroundColor: isDark
-              ? "#292929"
-              : "#f5f5f5",
           },
         ]}
-        value={editNotes}
-        onChangeText={setEditNotes}
-        placeholder="Añade notas sobre el alumno..."
-        placeholderTextColor={
-          colors.secondaryText
-        }
-        multiline
-      />
+      >
+        Notas
+      </Text>
 
-      <View style={styles.notesActions}>
-        <Pressable
-          style={styles.saveNotesButton}
-          onPress={saveNotes}
-        >
-          <Text style={styles.saveNotesButtonText}>
-            Guardar
-          </Text>
-        </Pressable>
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        {isEditingNotes ? (
+          <>
+            <TextInput
+              style={[
+                styles.notesInput,
+                {
+                  color: colors.text,
+                  borderColor: colors.border,
+                  backgroundColor: isDark
+                    ? "#292929"
+                    : "#f5f5f5",
+                },
+              ]}
+              value={editNotes}
+              onChangeText={setEditNotes}
+              placeholder="Añade notas sobre el alumno..."
+              placeholderTextColor={
+                colors.secondaryText
+              }
+              multiline
+            />
 
-        <Pressable
-          style={styles.cancelNotesButton}
-          onPress={cancelEditingNotes}
-        >
-          <Text style={styles.cancelNotesButtonText}>
-            Cancelar
-          </Text>
-        </Pressable>
+            <View style={styles.notesActions}>
+              <Pressable
+                style={styles.saveNotesButton}
+                onPress={saveNotes}
+              >
+                <Text style={styles.saveNotesButtonText}>
+                  Guardar
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.cancelNotesButton}
+                onPress={cancelEditingNotes}
+              >
+                <Text style={styles.cancelNotesButtonText}>
+                  Cancelar
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <>
+            {localNotes !== "" ? (
+              <Text
+                style={[
+                  styles.notes,
+                  {
+                    color: colors.text,
+                  },
+                ]}
+              >
+                {localNotes}
+              </Text>
+            ) : (
+              <Text
+                style={[
+                  styles.emptyText,
+                  {
+                    color: colors.secondaryText,
+                  },
+                ]}
+              >
+                Este alumno no tiene notas registradas.
+              </Text>
+            )}
+
+            <View style={styles.notesViewActions}>
+              <Pressable
+                style={styles.editButton}
+                onPress={startEditingNotes}
+              >
+                <Text style={styles.editButtonText}>
+                  Editar
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        )}
       </View>
-    </>
-  ) : (
-    <>
-      {localNotes !== "" ? (
-        <Text
-          style={[
-            styles.notes,
-            {
-              color: colors.text,
-            },
-          ]}
-        >
-          {localNotes}
-        </Text>
-      ) : (
-        <Text
-          style={[
-            styles.emptyText,
-            {
-              color: colors.secondaryText,
-            },
-          ]}
-        >
-          Este alumno no tiene notas registradas.
-        </Text>
-      )}
-
-      <View style={styles.notesViewActions}>
-        <Pressable
-          style={styles.editButton}
-          onPress={startEditingNotes}
-        >
-          <Text style={styles.editButtonText}>
-            Editar
-          </Text>
-        </Pressable>
-      </View>
-    </>
-  )}
-</View>
 
       {/* ================================
           LESIONES
@@ -369,7 +290,7 @@ export default function ClientDetailScreen() {
         Lesiones y limitaciones
       </Text>
 
-      {localInjuries.length === 0 ? (
+      {clientInjuries.length === 0 ? (
         <View
           style={[
             styles.card,
@@ -391,7 +312,7 @@ export default function ClientDetailScreen() {
           </Text>
         </View>
       ) : (
-        localInjuries.map((injury) => (
+        clientInjuries.map((injury) => (
           <View key={injury.id}>
             {/* TARJETA DE LA LESIÓN */}
 
@@ -555,8 +476,16 @@ export default function ClientDetailScreen() {
                       opacity: pressed ? 0.6 : 1,
                     },
                   ]}
-                  onPress={() =>
-                    removeInjury(injury.id)
+                  onPress={() => {
+                    deleteInjury(injury.id);
+
+                    if (
+                      editingInjuryId === injury.id
+
+                    ) {
+                      setEditingInjuryId(null);
+                    }
+                  }
                   }
                 >
                   <Text style={styles.deleteButtonText}>
@@ -573,9 +502,10 @@ export default function ClientDetailScreen() {
             {editingInjuryId === injury.id && (
               <InjuryForm
                 initialInjury={injury}
-                onSave={(data) =>
-                  updateInjury(injury.id, data)
-                }
+                onSave={(data) => {
+                  updateInjury(injury.id, data);
+                  setEditingInjuryId(null);
+                }}
                 onCancel={() =>
                   setEditingInjuryId(null)
                 }
@@ -583,7 +513,8 @@ export default function ClientDetailScreen() {
             )}
           </View>
         ))
-      )}
+      )
+      }
 
       {/* ================================
           AÑADIR LESIÓN
@@ -622,15 +553,21 @@ export default function ClientDetailScreen() {
           FORMULARIO PARA NUEVA LESIÓN
       ================================= */}
 
-      {isAddingInjury && (
-        <InjuryForm
-          onSave={addInjury}
-          onCancel={() =>
-            setIsAddingInjury(false)
-          }
-        />
-      )}
-    </ScrollView>
+      {
+        isAddingInjury && (
+          <InjuryForm
+            onSave={(data) => {
+              addInjury(clientId, data);
+
+              setIsAddingInjury(false);
+            }}
+            onCancel={() =>
+              setIsAddingInjury(false)
+            }
+          />
+        )
+      }
+    </ScrollView >
   );
 }
 
@@ -768,46 +705,46 @@ const styles = StyleSheet.create({
   },
 
   notesInput: {
-  minHeight: 100,
-  borderWidth: 1,
-  borderRadius: 8,
-  paddingHorizontal: 12,
-  paddingVertical: 10,
-  fontSize: 15,
-  textAlignVertical: "top",
-},
+    minHeight: 100,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    textAlignVertical: "top",
+  },
 
-notesViewActions: {
-  flexDirection: "row",
-  justifyContent: "flex-end",
-  marginTop: 14,
-},
+  notesViewActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    marginTop: 14,
+  },
 
-notesActions: {
-  flexDirection: "row",
-  gap: 10,
-  marginTop: 14,
-},
+  notesActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
+  },
 
-saveNotesButton: {
-  backgroundColor: "#2563eb",
-  paddingVertical: 9,
-  paddingHorizontal: 16,
-  borderRadius: 8,
-},
+  saveNotesButton: {
+    backgroundColor: "#2563eb",
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
 
-saveNotesButtonText: {
-  color: "#ffffff",
-  fontWeight: "600",
-},
+  saveNotesButtonText: {
+    color: "#ffffff",
+    fontWeight: "600",
+  },
 
-cancelNotesButton: {
-  paddingVertical: 9,
-  paddingHorizontal: 14,
-},
+  cancelNotesButton: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+  },
 
-cancelNotesButtonText: {
-  color: "#dc2626",
-  fontWeight: "600",
-},
+  cancelNotesButtonText: {
+    color: "#dc2626",
+    fontWeight: "600",
+  },
 });

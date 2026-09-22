@@ -18,16 +18,19 @@ import { getExerciseConflicts } from "../../../utils/injuryChecker";
 import {
   clients,
   exerciseOverrides,
-  injuries,
   sessionExercises,
   trainingClasses,
   trainingSessions,
 } from "../../../data/mockData";
 
+import {useInjuries} from "../../../context/InjuriesContext";
+
 import { exercises } from "../../../data/exerciseCatalog";
 
 export default function PlanSessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+
+  const { injuries } = useInjuries();
 
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
