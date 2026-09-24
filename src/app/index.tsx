@@ -8,8 +8,26 @@ import {
   View,
 } from "react-native";
 
+import { supabase } from "../lib/supabase";
+
 export default function HomeScreen() {
+
+
   const router = useRouter();
+
+  /**
+   * Funcion cerrar sesion
+   */
+  async function signOut() {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.log(
+        "Error al cerrar sesión:",
+        error.message
+      );
+    }
+  }
 
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -206,6 +224,28 @@ export default function HomeScreen() {
           </Text>
         </View>
       </Pressable>
+      <Pressable
+        style={({ pressed }) => [
+          styles.logoutButton,
+          {
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            opacity: pressed ? 0.7 : 1,
+          },
+        ]}
+        onPress={signOut}
+      >
+        <Text
+          style={[
+            styles.logoutText,
+            {
+              color: colors.text,
+            },
+          ]}
+        >
+          Cerrar sesión
+        </Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -253,5 +293,18 @@ const styles = StyleSheet.create({
   arrow: {
     fontSize: 30,
     marginLeft: 15,
+  },
+
+  logoutButton: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: "center",
+    marginTop: 20,
+  },
+
+  logoutText: {
+    fontSize: 15,
+    fontWeight: "600",
   },
 });

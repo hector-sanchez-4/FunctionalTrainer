@@ -2,11 +2,13 @@ import {
     createContext,
     ReactNode,
     useContext,
+    useEffect,
     useState,
 } from "react";
 
-import { trainingClasses as initialTrainingClasses } from "../data/mockData";
+import { supabase } from "../lib/supabase";
 import { TrainingClass } from "../types/TrainingClass";
+import { useAuth } from "./AuthContext";
 
 interface TrainingClassFormData {
     name: string;
@@ -17,29 +19,31 @@ interface TrainingClassFormData {
 
 interface TrainingClassesContextType {
     trainingClasses: TrainingClass[];
+    loading: boolean;
+    error: string | null;
 
     addTrainingClass: (
         data: TrainingClassFormData
-    ) => void;
+    ) => Promise<void>;
 
     updateTrainingClass: (
         trainingClassId: number,
         data: TrainingClassFormData
-    ) => void;
+    ) => Promise<void>;
 
     deleteTrainingClass: (
         trainingClassId: number
-    ) => void;
+    ) => Promise<void>;
 
     addClientToClass: (
         trainingClassId: number,
         clientId: number
-    ) => void;
+    ) => Promise<void>;
 
     removeClientFromClass: (
         trainingClassId: number,
         clientId: number
-    ) => void;
+    ) => Promise<void>;
 }
 
 const TrainingClassesContext =
@@ -51,58 +55,301 @@ interface TrainingClassesProviderProps {
     children: ReactNode;
 }
 
+function formatDatabaseTime(
+    time: string
+) {
+    return time.slice(0, 5);
+}
+
 export function TrainingClassesProvider({
     children,
 }: TrainingClassesProviderProps) {
+    const { user } = useAuth();
+
     const [
         trainingClasses,
         setTrainingClasses,
-    ] = useState<TrainingClass[]>(
-        initialTrainingClasses
-    );
+    ] = useState<TrainingClass[]>([]);
+
+    const [loading, setLoading] =
+        useState(true);
+
+    const [error, setError] =
+        useState<string | null>(null);
+
+    useEffect(() => {
+        async function loadTrainingClasses() {
+            if (!user) {
+                setTrainingClasses([]);
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            setError(null);
+
+            const {
+                data: classesData,
+                error: classesError,
+            } = await supabase
+                .from("training_classes")
+                .select(
+                    "id, name, day_of_week, start_time, end_time"
+                )
+                .eq(
+                    "trainer_id",
+                    user.id
+                )
+                .order("day_of_week", {
+                    ascending: true,
+                })
+                .order("start_time", {
+                    ascending: true,
+                });
+
+            if (classesError) {
+                console.log(
+                    "Error cargando clases:",
+                    classesError.message
+                );
+
+                setError(
+                    "No se han podido cargar las clases."
+                );
+
+                setLoading(false);
+                return;
+            }
+
+            const {
+                data: classClientsData,
+                error: classClientsError,
+            } = await supabase
+                .from("class_clients")
+                .select(
+                    "training_class_id, client_id"
+                )
+                .eq(
+                    "trainer_id",
+                    user.id
+                );
+
+            if (classClientsError) {
+                console.log(
+                    "Error cargando alumnos de las clases:",
+                    classClientsError.message
+                );
+
+                setError(
+                    "No se han podido cargar los alumnos de las clases."
+                );
+
+                setLoading(false);
+                return;
+            }
+
+            const loadedClasses: TrainingClass[] =
+                (classesData ?? []).map(
+                    (trainingClass) => {
+                        const clientIds =
+                            (
+                                classClientsData ??
+                                []
+                            )
+                                .filter(
+                                    (
+                                        relation
+                                    ) =>
+                                        relation.training_class_id ===
+                                        trainingClass.id
+                                )
+                                .map(
+                                    (
+                                        relation
+                                    ) =>
+                                        relation.client_id
+                                );
+
+                        return {
+                            id:
+                                trainingClass.id,
+
+                            name:
+                                trainingClass.name,
+
+                            dayOfWeek:
+                                trainingClass.day_of_week,
+
+                            startTime:
+                                formatDatabaseTime(
+                                    trainingClass.start_time
+                                ),
+
+                            endTime:
+                                formatDatabaseTime(
+                                    trainingClass.end_time
+                                ),
+
+                            clientIds,
+                        };
+                    }
+                );
+
+            setTrainingClasses(
+                loadedClasses
+            );
+
+            setLoading(false);
+        }
+
+        loadTrainingClasses();
+    }, [user]);
 
     /*
      * Crear una nueva clase.
      */
-    function addTrainingClass(
+    async function addTrainingClass(
         data: TrainingClassFormData
     ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para crear una clase."
+            );
+            return;
+        }
+
+        setError(null);
+
+        const {
+            data: createdClass,
+            error,
+        } = await supabase
+            .from("training_classes")
+            .insert({
+                trainer_id: user.id,
+
+                name:
+                    data.name.trim(),
+
+                day_of_week:
+                    data.dayOfWeek,
+
+                start_time:
+                    data.startTime,
+
+                end_time:
+                    data.endTime,
+            })
+            .select(
+                "id, name, day_of_week, start_time, end_time"
+            )
+            .single();
+
+        if (error) {
+            console.log(
+                "Error creando clase:",
+                error.message
+            );
+
+            setError(
+                "No se ha podido crear la clase."
+            );
+
+            return;
+        }
+
+        const newTrainingClass: TrainingClass =
+        {
+            id:
+                createdClass.id,
+
+            name:
+                createdClass.name,
+
+            dayOfWeek:
+                createdClass.day_of_week,
+
+            startTime:
+                formatDatabaseTime(
+                    createdClass.start_time
+                ),
+
+            endTime:
+                formatDatabaseTime(
+                    createdClass.end_time
+                ),
+
+            clientIds: [],
+        };
+
         setTrainingClasses(
-            (currentClasses) => {
-                const newId =
-                    Math.max(
-                        0,
-                        ...currentClasses.map(
-                            (trainingClass) =>
-                                trainingClass.id
-                        )
-                    ) + 1;
-
-                const newTrainingClass: TrainingClass =
-                {
-                    id: newId,
-                    name: data.name,
-                    dayOfWeek: data.dayOfWeek,
-                    startTime: data.startTime,
-                    endTime: data.endTime,
-                    clientIds: [],
-                };
-
-                return [
-                    ...currentClasses,
-                    newTrainingClass,
-                ];
-            }
+            (currentClasses) => [
+                ...currentClasses,
+                newTrainingClass,
+            ]
         );
     }
 
     /*
      * Editar una clase existente.
      */
-    function updateTrainingClass(
+    async function updateTrainingClass(
         trainingClassId: number,
         data: TrainingClassFormData
     ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para modificar una clase."
+            );
+            return;
+        }
+
+        setError(null);
+
+        const {
+            data: updatedClass,
+            error,
+        } = await supabase
+            .from("training_classes")
+            .update({
+                name:
+                    data.name.trim(),
+
+                day_of_week:
+                    data.dayOfWeek,
+
+                start_time:
+                    data.startTime,
+
+                end_time:
+                    data.endTime,
+            })
+            .eq(
+                "id",
+                trainingClassId
+            )
+            .eq(
+                "trainer_id",
+                user.id
+            )
+            .select(
+                "id, name, day_of_week, start_time, end_time"
+            )
+            .single();
+
+        if (error) {
+            console.log(
+                "Error modificando clase:",
+                error.message
+            );
+
+            setError(
+                "No se ha podido modificar la clase."
+            );
+
+            return;
+        }
+
         setTrainingClasses(
             (currentClasses) =>
                 currentClasses.map(
@@ -116,13 +363,22 @@ export function TrainingClassesProvider({
 
                         return {
                             ...trainingClass,
-                            name: data.name,
+
+                            name:
+                                updatedClass.name,
+
                             dayOfWeek:
-                                data.dayOfWeek,
+                                updatedClass.day_of_week,
+
                             startTime:
-                                data.startTime,
+                                formatDatabaseTime(
+                                    updatedClass.start_time
+                                ),
+
                             endTime:
-                                data.endTime,
+                                formatDatabaseTime(
+                                    updatedClass.end_time
+                                ),
                         };
                     }
                 )
@@ -132,9 +388,46 @@ export function TrainingClassesProvider({
     /*
      * Eliminar una clase.
      */
-    function deleteTrainingClass(
+    async function deleteTrainingClass(
         trainingClassId: number
     ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para eliminar una clase."
+            );
+            return;
+        }
+
+        setError(null);
+
+        const { error } =
+            await supabase
+                .from(
+                    "training_classes"
+                )
+                .delete()
+                .eq(
+                    "id",
+                    trainingClassId
+                )
+                .eq(
+                    "trainer_id",
+                    user.id
+                );
+
+        if (error) {
+            console.log(
+                "Error eliminando clase:",
+                error.message
+            );
+
+            setError(
+                "No se ha podido eliminar la clase."
+            );
+
+            return;
+        }
+
         setTrainingClasses(
             (currentClasses) =>
                 currentClasses.filter(
@@ -148,10 +441,69 @@ export function TrainingClassesProvider({
     /*
      * Añadir un alumno a una clase.
      */
-    function addClientToClass(
+    async function addClientToClass(
         trainingClassId: number,
         clientId: number
     ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para añadir un alumno a una clase."
+            );
+            return;
+        }
+
+        const trainingClass =
+            trainingClasses.find(
+                (trainingClass) =>
+                    trainingClass.id ===
+                    trainingClassId
+            );
+
+        if (!trainingClass) {
+            return;
+        }
+
+        /*
+         * Evitamos añadir dos veces
+         * al mismo alumno.
+         */
+        if (
+            trainingClass.clientIds.includes(
+                clientId
+            )
+        ) {
+            return;
+        }
+
+        setError(null);
+
+        const { error } =
+            await supabase
+                .from("class_clients")
+                .insert({
+                    trainer_id:
+                        user.id,
+
+                    training_class_id:
+                        trainingClassId,
+
+                    client_id:
+                        clientId,
+                });
+
+        if (error) {
+            console.log(
+                "Error añadiendo alumno a la clase:",
+                error.message
+            );
+
+            setError(
+                "No se ha podido añadir el alumno a la clase."
+            );
+
+            return;
+        }
+
         setTrainingClasses(
             (currentClasses) =>
                 currentClasses.map(
@@ -159,18 +511,6 @@ export function TrainingClassesProvider({
                         if (
                             trainingClass.id !==
                             trainingClassId
-                        ) {
-                            return trainingClass;
-                        }
-
-                        /*
-                         * Evitamos añadir dos veces
-                         * al mismo alumno.
-                         */
-                        if (
-                            trainingClass.clientIds.includes(
-                                clientId
-                            )
                         ) {
                             return trainingClass;
                         }
@@ -191,10 +531,49 @@ export function TrainingClassesProvider({
     /*
      * Quitar un alumno de una clase.
      */
-    function removeClientFromClass(
+    async function removeClientFromClass(
         trainingClassId: number,
         clientId: number
     ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para quitar un alumno de una clase."
+            );
+            return;
+        }
+
+        setError(null);
+
+        const { error } =
+            await supabase
+                .from("class_clients")
+                .delete()
+                .eq(
+                    "training_class_id",
+                    trainingClassId
+                )
+                .eq(
+                    "client_id",
+                    clientId
+                )
+                .eq(
+                    "trainer_id",
+                    user.id
+                );
+
+        if (error) {
+            console.log(
+                "Error quitando alumno de la clase:",
+                error.message
+            );
+
+            setError(
+                "No se ha podido quitar el alumno de la clase."
+            );
+
+            return;
+        }
+
         setTrainingClasses(
             (currentClasses) =>
                 currentClasses.map(
@@ -224,6 +603,8 @@ export function TrainingClassesProvider({
         <TrainingClassesContext.Provider
             value={{
                 trainingClasses,
+                loading,
+                error,
                 addTrainingClass,
                 updateTrainingClass,
                 deleteTrainingClass,
