@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 
-import { exercises } from "../../data/exerciseCatalog";
+import { useExercises } from "../../context/ExercisesContext";
 import { Exercise } from "../../types/Exercise";
 
 type CategoryFilter =
@@ -45,6 +45,11 @@ function normalizeText(text: string) {
 }
 
 export default function ExercisesScreen() {
+  const {
+    exercises,
+    loading,
+    error,
+  } = useExercises();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -101,7 +106,7 @@ export default function ExercisesScreen() {
     return [
       ...new Set(categories),
     ];
-  }, []);
+  }, [exercises]);
 
   /*
    * Filtramos los ejercicios por:
@@ -123,7 +128,7 @@ export default function ExercisesScreen() {
         const matchesCategory =
           selectedCategory === "todos" ||
           exercise.category ===
-            selectedCategory;
+          selectedCategory;
 
         if (!matchesCategory) {
           return false;
@@ -173,6 +178,7 @@ export default function ExercisesScreen() {
       }
     );
   }, [
+    exercises,
     search,
     selectedCategory,
   ]);
@@ -213,6 +219,53 @@ export default function ExercisesScreen() {
       >
         Consulta el catálogo de ejercicios.
       </Text>
+
+      {/* CARGANDO Y ERRORES */}
+      {loading && (
+        <View
+          style={[
+            styles.statusCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Text
+            style={{
+              color: colors.secondaryText,
+            }}
+          >
+            Cargando ejercicios...
+          </Text>
+        </View>
+      )}
+
+      {error && (
+        <View
+          style={[
+            styles.errorCard,
+            {
+              backgroundColor: isDark
+                ? "#3b1717"
+                : "#fee2e2",
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.errorText,
+              {
+                color: isDark
+                  ? "#fecaca"
+                  : "#991b1b",
+              },
+            ]}
+          >
+            ⚠ {error}
+          </Text>
+        </View>
+      )}
 
       {/* ================================
           BUSCADOR
@@ -261,13 +314,13 @@ export default function ExercisesScreen() {
             {
               borderColor:
                 selectedCategory ===
-                "todos"
+                  "todos"
                   ? colors.primary
                   : colors.border,
 
               backgroundColor:
                 selectedCategory ===
-                "todos"
+                  "todos"
                   ? colors.primary
                   : colors.card,
             },
@@ -284,7 +337,7 @@ export default function ExercisesScreen() {
               {
                 color:
                   selectedCategory ===
-                  "todos"
+                    "todos"
                     ? "#ffffff"
                     : colors.text,
               },
@@ -338,7 +391,7 @@ export default function ExercisesScreen() {
                 >
                   {
                     categoryLabels[
-                      category
+                    category
                     ]
                   }
                 </Text>
@@ -372,7 +425,7 @@ export default function ExercisesScreen() {
       ================================= */}
 
       {filteredExercises.length ===
-      0 ? (
+        0 ? (
         <View
           style={[
             styles.emptyCard,
@@ -452,7 +505,7 @@ export default function ExercisesScreen() {
                   >
                     {
                       categoryLabels[
-                        exercise.category
+                      exercise.category
                       ]
                     }
                   </Text>
@@ -492,7 +545,7 @@ export default function ExercisesScreen() {
               </Text>
 
               {exercise.muscles.length >
-              0 ? (
+                0 ? (
                 <View
                   style={
                     styles.tagsContainer
@@ -559,7 +612,7 @@ export default function ExercisesScreen() {
               </Text>
 
               {exercise.joints.length >
-              0 ? (
+                0 ? (
                 <View
                   style={
                     styles.tagsContainer
@@ -762,5 +815,25 @@ const styles = StyleSheet.create({
   emptySmallText: {
     fontSize: 13,
     fontStyle: "italic",
+  },
+
+  statusCard: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 14,
+  },
+
+  errorCard: {
+    borderWidth: 1,
+    borderColor: "#dc2626",
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 14,
+  },
+
+  errorText: {
+    fontSize: 14,
+    fontWeight: "500",
   },
 });

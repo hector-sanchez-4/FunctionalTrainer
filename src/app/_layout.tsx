@@ -1,11 +1,12 @@
+import { TrainingSessionsProvider } from "@/context/TrainingSessionsContext";
 import { Stack } from "expo-router";
 import {
   DarkTheme,
   DefaultTheme,
   ThemeProvider,
 } from "expo-router/react-navigation";
-
 import * as SplashScreen from "expo-splash-screen";
+import { SessionExercisesProvider } from "@/context/SessionExercisesContext";
 
 import {
   ActivityIndicator,
@@ -20,6 +21,7 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ClientsProvider } from "@/context/ClientsContext";
 import { InjuriesProvider } from "@/context/InjuriesContext";
 import { TrainingClassesProvider } from "@/context/TrainingClassesContext";
+import { ExercisesProvider } from "@/context/ExercisesContext";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -33,7 +35,13 @@ export default function RootLayout() {
       <ClientsProvider>
         <InjuriesProvider>
           <TrainingClassesProvider>
-            <RootNavigator />
+            <TrainingSessionsProvider>
+              <ExercisesProvider>
+                <SessionExercisesProvider>
+                  <RootNavigator />
+                </SessionExercisesProvider>
+              </ExercisesProvider>
+            </TrainingSessionsProvider>
           </TrainingClassesProvider>
         </InjuriesProvider>
       </ClientsProvider>

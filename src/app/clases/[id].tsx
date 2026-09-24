@@ -5,16 +5,15 @@ import {
     ScrollView,
     StyleSheet,
     Text,
+    TextInput,
     useColorScheme,
     View,
 } from "react-native";
 
-import {
-    trainingSessions,
-} from "../../data/mockData";
-
 import { useClients } from "../../context/ClientsContext";
 import { useTrainingClasses } from "../../context/TrainingClassesContext";
+import { useTrainingSessions } from "../../context/TrainingSessionsContext";
+
 
 /**
  * Formato de la fecha de las sesiones
@@ -31,6 +30,12 @@ export default function ClassDetailScreen() {
 
     const { clients } = useClients();
     const { trainingClasses, addClientToClass, removeClientFromClass } = useTrainingClasses();
+
+    const {
+        trainingSessions,
+        addTrainingSession,
+        error: sessionsError,
+    } = useTrainingSessions();
 
     const colorScheme = useColorScheme();
     const isDark = colorScheme === "dark";
@@ -58,6 +63,12 @@ export default function ClassDetailScreen() {
 
     //Clientes seleccionados
     const [selectedClientIds, setSelectedClientIds] = useState<number[]>([]);
+
+    const [isAddingSession, setIsAddingSession] =
+        useState(false);
+
+    const [newSessionDate, setNewSessionDate] =
+        useState("");
 
     // Por si se intenta abrir una clase que no existe.
     if (!trainingClass) {
@@ -134,7 +145,53 @@ export default function ClassDetailScreen() {
         setIsAddingClients(false);
     }
 
+    //Crear sesion
+    async function createSession() {
+    const date = newSessionDate.trim();
 
+    const match = date.match(
+        /^(\d{2})\/(\d{2})\/(\d{4})$/
+    );
+
+    if (!match) {
+        return;
+    }
+
+    const [, day, month, year] = match;
+
+    const dayNumber = Number(day);
+    const monthNumber = Number(month);
+    const yearNumber = Number(year);
+
+    const dateObject = new Date(
+        yearNumber,
+        monthNumber - 1,
+        dayNumber
+    );
+
+    const isValidDate =
+        dateObject.getFullYear() === yearNumber &&
+        dateObject.getMonth() === monthNumber - 1 &&
+        dateObject.getDate() === dayNumber;
+
+    if (!isValidDate) {
+        return;
+    }
+
+    const databaseDate =
+        `${year}-${month}-${day}`;
+
+    const created =
+        await addTrainingSession(
+            classId,
+            databaseDate
+        );
+
+    if (created) {
+        setNewSessionDate("");
+        setIsAddingSession(false);
+    }
+}
     return (
         <ScrollView
             style={{
@@ -165,11 +222,6 @@ export default function ClassDetailScreen() {
             </Text>
 
             {/* ALUMNOS */}
-
-            {/* ================================
-    ALUMNOS
-================================= */}
-
             <Text
                 style={[
                     styles.sectionTitle,
@@ -449,7 +501,6 @@ export default function ClassDetailScreen() {
             )}
 
             {/* SESIONES */}
-
             <Text
                 style={[
                     styles.sectionTitle,
@@ -458,6 +509,125 @@ export default function ClassDetailScreen() {
             >
                 Próximas sesiones
             </Text>
+
+            <Pressable
+                style={({ pressed }) => [
+                    styles.addSessionButton,
+                    {
+                        backgroundColor:
+                            colors.primary,
+
+                        opacity:
+                            pressed ? 0.8 : 1,
+                    },
+                ]}
+                onPress={() => {
+                    if (isAddingSession) {
+                        setNewSessionDate("");
+                    }
+
+                    setIsAddingSession(
+                        (current) => !current
+                    );
+                }}
+            >
+                <Text
+                    style={
+                        styles.addSessionButtonText
+                    }
+                >
+                    {isAddingSession
+                        ? "Cerrar"
+                        : "+ Crear sesión"}
+                </Text>
+            </Pressable>
+
+            {isAddingSession && (
+                <View
+                    style={[
+                        styles.sessionForm,
+                        {
+                            backgroundColor:
+                                colors.card,
+
+                            borderColor:
+                                colors.border,
+                        },
+                    ]}
+                >
+                    <Text
+                        style={[
+                            styles.sessionFormLabel,
+                            {
+                                color: colors.text,
+                            },
+                        ]}
+                    >
+                        Fecha de la sesión
+                    </Text>
+
+                    <TextInput
+                        style={[
+                            styles.sessionDateInput,
+                            {
+                                color:
+                                    colors.text,
+
+                                borderColor:
+                                    colors.border,
+
+                                backgroundColor:
+                                    isDark
+                                        ? "#292929"
+                                        : "#ffffff",
+                            },
+                        ]}
+                        value={newSessionDate}
+                        onChangeText={
+                            setNewSessionDate
+                        }
+                        placeholder="DD/MM/AAAA"
+                        placeholderTextColor={
+                            colors.secondaryText
+                        }
+                    />
+
+                    <Pressable
+                        style={({ pressed }) => [
+                            styles.confirmSessionButton,
+                            {
+                                opacity:
+                                    pressed ? 0.8 : 1,
+                            },
+                        ]}
+                        onPress={createSession}
+                    >
+                        <Text
+                            style={
+                                styles.confirmSessionButtonText
+                            }
+                        >
+                            Crear sesión
+                        </Text>
+                    </Pressable>
+                </View>
+            )}
+
+            {sessionsError && (
+                <View
+                    style={
+                        styles.sessionError
+                    }
+                >
+                    <Text
+                        style={
+                            styles.sessionErrorText
+                        }
+                    >
+                        ⚠ {sessionsError}
+                    </Text>
+                </View>
+            )}
 
             {classSessions.map((session) => (
                 <View
@@ -711,5 +881,66 @@ const styles = StyleSheet.create({
     cancelButtonText: {
         color: "#dc2626",
         fontWeight: "600",
+    },
+
+    addSessionButton: {
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderRadius: 10,
+        alignItems: "center",
+        marginBottom: 12,
+    },
+
+    addSessionButtonText: {
+        color: "#ffffff",
+        fontWeight: "600",
+    },
+
+    sessionForm: {
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 16,
+        marginBottom: 12,
+    },
+
+    sessionFormLabel: {
+        fontSize: 14,
+        fontWeight: "600",
+        marginBottom: 8,
+    },
+
+    sessionDateInput: {
+        borderWidth: 1,
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        fontSize: 15,
+        marginBottom: 12,
+    },
+
+    confirmSessionButton: {
+        backgroundColor: "#2563eb",
+        paddingVertical: 11,
+        borderRadius: 8,
+        alignItems: "center",
+    },
+
+    confirmSessionButtonText: {
+        color: "#ffffff",
+        fontWeight: "600",
+    },
+
+    sessionError: {
+        backgroundColor: "#fee2e2",
+        borderWidth: 1,
+        borderColor: "#dc2626",
+        borderRadius: 8,
+        padding: 10,
+        marginBottom: 12,
+    },
+
+    sessionErrorText: {
+        color: "#991b1b",
+        fontSize: 14,
     },
 });
