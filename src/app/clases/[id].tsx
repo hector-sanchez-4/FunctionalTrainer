@@ -16,6 +16,14 @@ import {
 import { useClients } from "../../context/ClientsContext";
 import { useTrainingClasses } from "../../context/TrainingClassesContext";
 
+/**
+ * Formato de la fecha de las sesiones
+ */
+function formatSessionDate(date: string) {
+    const [year, month, day] = date.split("-");
+
+    return `${day}/${month}/${year}`;
+}
 
 export default function ClassDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -468,7 +476,7 @@ export default function ClassDetailScreen() {
                             { color: colors.text },
                         ]}
                     >
-                        {session.date}
+                        {formatSessionDate(session.date)}
                     </Text>
 
                     <Text
