@@ -49,6 +49,15 @@ export default function ClassesScreen() {
   const [editingClassId, setEditingClassId] =
     useState<number | null>(null);
 
+  function formatDay(
+    day: string
+  ) {
+    return (
+      day.charAt(0).toUpperCase() +
+      day.slice(1)
+    );
+  }
+
   return (
     <ScrollView
       style={{
@@ -124,20 +133,43 @@ export default function ClassesScreen() {
                   {trainingClass.name}
                 </Text>
 
-                <Text
-                  style={[
-                    styles.classSchedule,
-                    {
-                      color: colors.secondaryText,
-                    },
-                  ]}
-                >
-                  {trainingClass.dayOfWeek}
-                  {" · "}
-                  {trainingClass.startTime}
-                  {" - "}
-                  {trainingClass.endTime}
-                </Text>
+                {trainingClass.schedules.length ===
+                0 ? (
+                  <Text
+                    style={[
+                      styles.classSchedule,
+                      {
+                        color:
+                          colors.secondaryText,
+                      },
+                    ]}
+                  >
+                    Sin horario
+                  </Text>
+                ) : (
+                  trainingClass.schedules.map(
+                    (schedule) => (
+                      <Text
+                        key={schedule.id}
+                        style={[
+                          styles.classSchedule,
+                          {
+                            color:
+                              colors.secondaryText,
+                          },
+                        ]}
+                      >
+                        {formatDay(
+                          schedule.dayOfWeek
+                        )}
+                        {" · "}
+                        {schedule.startTime}
+                        {" - "}
+                        {schedule.endTime}
+                      </Text>
+                    )
+                  )
+                )}
 
                 <Text
                   style={[

@@ -12,6 +12,7 @@ import {
 
 import ExerciseSelector from "../../../components/ExerciseSelector";
 import { SessionExercise } from "../../../types/SessionExercise";
+import { DayOfWeek } from "../../../types/TrainingClass";
 
 import { getExerciseConflicts } from "../../../utils/injuryChecker";
 
@@ -111,7 +112,8 @@ export default function PlanSessionScreen() {
 
   // Buscamos la sesión seleccionada
   const session = trainingSessions.find(
-    (trainingSession) => trainingSession.id === sessionId
+    (trainingSession) =>
+      trainingSession.id === sessionId
   );
 
   if (!session) {
@@ -119,10 +121,17 @@ export default function PlanSessionScreen() {
       <View
         style={[
           styles.errorContainer,
-          { backgroundColor: colors.background },
+          {
+            backgroundColor:
+              colors.background,
+          },
         ]}
       >
-        <Text style={{ color: colors.text }}>
+        <Text
+          style={{
+            color: colors.text,
+          }}
+        >
           No se ha encontrado la sesión.
         </Text>
       </View>
@@ -132,13 +141,61 @@ export default function PlanSessionScreen() {
   // Buscamos la clase a la que pertenece la sesión.
   const trainingClass = trainingClasses.find(
     (trainingClass) =>
-      trainingClass.id === session.trainingClassId
+      trainingClass.id ===
+      session.trainingClassId
   );
+
+  function getDayOfWeekFromDate(
+    date: string
+  ): DayOfWeek {
+    const [
+      year,
+      month,
+      day,
+    ] = date
+      .split("-")
+      .map(Number);
+
+    const dateObject =
+      new Date(
+        year,
+        month - 1,
+        day
+      );
+
+    const days: DayOfWeek[] = [
+      "domingo",
+      "lunes",
+      "martes",
+      "miércoles",
+      "jueves",
+      "viernes",
+      "sábado",
+    ];
+
+    return days[
+      dateObject.getDay()
+    ];
+  }
+
+  const sessionDay =
+    getDayOfWeekFromDate(
+      session.date
+    );
+
+  const sessionSchedule =
+    trainingClass?.schedules.find(
+      (schedule) =>
+        schedule.dayOfWeek ===
+        sessionDay
+    );
 
   // Alumnos pertenecientes a esta clase.
   const classClients = trainingClass
     ? clients.filter((client) =>
-      trainingClass.clientIds.includes(client.id)
+      trainingClass.clientIds.includes(
+        client.id
+      )
     )
     : [];
 
@@ -329,11 +386,18 @@ export default function PlanSessionScreen() {
           <Text
             style={[
               styles.sessionInfo,
-              { color: colors.secondaryText },
+              {
+                color:
+                  colors.secondaryText,
+              },
             ]}
           >
-            {formatSessionDate(session.date)} · {trainingClass.startTime} -{" "}
-            {trainingClass.endTime}
+            {formatSessionDate(
+              session.date
+            )}
+
+            {sessionSchedule &&
+              ` · ${sessionSchedule.startTime} - ${sessionSchedule.endTime}`}
           </Text>
         </>
       )}

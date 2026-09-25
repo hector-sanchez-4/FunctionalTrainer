@@ -7,12 +7,16 @@ import {
 } from "react";
 
 import { supabase } from "../lib/supabase";
-import { TrainingClass } from "../types/TrainingClass";
+import {
+    DayOfWeek,
+    TrainingClass,
+    TrainingClassSchedule,
+} from "../types/TrainingClass";
 import { useAuth } from "./AuthContext";
 
-interface TrainingClassFormData {
+export interface TrainingClassFormData {
     name: string;
-    dayOfWeek: string;
+    daysOfWeek: DayOfWeek[];
     startTime: string;
     endTime: string;
 }
@@ -61,6 +65,97 @@ function formatDatabaseTime(
     return time.slice(0, 5);
 }
 
+const dayOrder: Record<
+    DayOfWeek,
+    number
+> = {
+    lunes: 1,
+    martes: 2,
+    miércoles: 3,
+    jueves: 4,
+    viernes: 5,
+    sábado: 6,
+    domingo: 7,
+};
+
+function sortSchedules(
+    schedules: TrainingClassSchedule[]
+) {
+    return [...schedules].sort(
+        (a, b) => {
+            const dayDifference =
+                dayOrder[a.dayOfWeek] -
+                dayOrder[b.dayOfWeek];
+
+            if (dayDifference !== 0) {
+                return dayDifference;
+            }
+
+            return a.startTime.localeCompare(
+                b.startTime
+            );
+        }
+    );
+}
+
+function sortTrainingClasses(
+    classes: TrainingClass[]
+) {
+    return [...classes].sort(
+        (a, b) => {
+            const firstScheduleA =
+                a.schedules[0];
+
+            const firstScheduleB =
+                b.schedules[0];
+
+            if (
+                !firstScheduleA &&
+                !firstScheduleB
+            ) {
+                return a.name.localeCompare(
+                    b.name,
+                    "es"
+                );
+            }
+
+            if (!firstScheduleA) {
+                return 1;
+            }
+
+            if (!firstScheduleB) {
+                return -1;
+            }
+
+            const dayDifference =
+                dayOrder[
+                    firstScheduleA.dayOfWeek
+                ] -
+                dayOrder[
+                    firstScheduleB.dayOfWeek
+                ];
+
+            if (dayDifference !== 0) {
+                return dayDifference;
+            }
+
+            const timeDifference =
+                firstScheduleA.startTime.localeCompare(
+                    firstScheduleB.startTime
+                );
+
+            if (timeDifference !== 0) {
+                return timeDifference;
+            }
+
+            return a.name.localeCompare(
+                b.name,
+                "es"
+            );
+        }
+    );
+}
+
 export function TrainingClassesProvider({
     children,
 }: TrainingClassesProviderProps) {
@@ -94,18 +189,12 @@ export function TrainingClassesProvider({
             } = await supabase
                 .from("training_classes")
                 .select(
-                    "id, name, day_of_week, start_time, end_time"
+                    "id, name"
                 )
                 .eq(
                     "trainer_id",
                     user.id
-                )
-                .order("day_of_week", {
-                    ascending: true,
-                })
-                .order("start_time", {
-                    ascending: true,
-                });
+                );
 
             if (classesError) {
                 console.log(
@@ -115,6 +204,35 @@ export function TrainingClassesProvider({
 
                 setError(
                     "No se han podido cargar las clases."
+                );
+
+                setLoading(false);
+                return;
+            }
+
+            const {
+                data: schedulesData,
+                error: schedulesError,
+            } = await supabase
+                .from(
+                    "training_class_schedules"
+                )
+                .select(
+                    "id, training_class_id, day_of_week, start_time, end_time"
+                )
+                .eq(
+                    "trainer_id",
+                    user.id
+                );
+
+            if (schedulesError) {
+                console.log(
+                    "Error cargando horarios de las clases:",
+                    schedulesError.message
+                );
+
+                setError(
+                    "No se han podido cargar los horarios de las clases."
                 );
 
                 setLoading(false);
@@ -170,6 +288,41 @@ export function TrainingClassesProvider({
                                         relation.client_id
                                 );
 
+                        const schedules:
+                            TrainingClassSchedule[] =
+                            (
+                                schedulesData ??
+                                []
+                            )
+                                .filter(
+                                    (
+                                        schedule
+                                    ) =>
+                                        schedule.training_class_id ===
+                                        trainingClass.id
+                                )
+                                .map(
+                                    (
+                                        schedule
+                                    ) => ({
+                                        id:
+                                            schedule.id,
+
+                                        dayOfWeek:
+                                            schedule.day_of_week as DayOfWeek,
+
+                                        startTime:
+                                            formatDatabaseTime(
+                                                schedule.start_time
+                                            ),
+
+                                        endTime:
+                                            formatDatabaseTime(
+                                                schedule.end_time
+                                            ),
+                                    })
+                                );
+
                         return {
                             id:
                                 trainingClass.id,
@@ -177,17 +330,9 @@ export function TrainingClassesProvider({
                             name:
                                 trainingClass.name,
 
-                            dayOfWeek:
-                                trainingClass.day_of_week,
-
-                            startTime:
-                                formatDatabaseTime(
-                                    trainingClass.start_time
-                                ),
-
-                            endTime:
-                                formatDatabaseTime(
-                                    trainingClass.end_time
+                            schedules:
+                                sortSchedules(
+                                    schedules
                                 ),
 
                             clientIds,
@@ -196,7 +341,9 @@ export function TrainingClassesProvider({
                 );
 
             setTrainingClasses(
-                loadedClasses
+                sortTrainingClasses(
+                    loadedClasses
+                )
             );
 
             setLoading(false);
@@ -218,7 +365,29 @@ export function TrainingClassesProvider({
             return;
         }
 
+        const selectedDays =
+            Array.from(
+                new Set(
+                    data.daysOfWeek
+                )
+            );
+
+        if (selectedDays.length === 0) {
+            setError(
+                "Debes seleccionar al menos un día."
+            );
+            return;
+        }
+
         setError(null);
+
+        /*
+         * Mientras mantengamos las columnas antiguas
+         * de training_classes, guardamos también ahí
+         * el primer horario seleccionado.
+         */
+        const firstDay =
+            selectedDays[0];
 
         const {
             data: createdClass,
@@ -226,13 +395,14 @@ export function TrainingClassesProvider({
         } = await supabase
             .from("training_classes")
             .insert({
-                trainer_id: user.id,
+                trainer_id:
+                    user.id,
 
                 name:
                     data.name.trim(),
 
                 day_of_week:
-                    data.dayOfWeek,
+                    firstDay,
 
                 start_time:
                     data.startTime,
@@ -241,7 +411,7 @@ export function TrainingClassesProvider({
                     data.endTime,
             })
             .select(
-                "id, name, day_of_week, start_time, end_time"
+                "id, name"
             )
             .single();
 
@@ -258,35 +428,116 @@ export function TrainingClassesProvider({
             return;
         }
 
-        const newTrainingClass: TrainingClass =
-        {
+        const {
+            data: createdSchedules,
+            error: schedulesError,
+        } = await supabase
+            .from(
+                "training_class_schedules"
+            )
+            .insert(
+                selectedDays.map(
+                    (day) => ({
+                        trainer_id:
+                            user.id,
+
+                        training_class_id:
+                            createdClass.id,
+
+                        day_of_week:
+                            day,
+
+                        start_time:
+                            data.startTime,
+
+                        end_time:
+                            data.endTime,
+                    })
+                )
+            )
+            .select(
+                "id, day_of_week, start_time, end_time"
+            );
+
+        if (schedulesError) {
+            console.log(
+                "Error creando horarios de la clase:",
+                schedulesError.message
+            );
+
+            /*
+             * Si falla la creación de los horarios,
+             * eliminamos también la clase que acabamos
+             * de crear para no dejar datos incompletos.
+             */
+            await supabase
+                .from(
+                    "training_classes"
+                )
+                .delete()
+                .eq(
+                    "id",
+                    createdClass.id
+                )
+                .eq(
+                    "trainer_id",
+                    user.id
+                );
+
+            setError(
+                "No se han podido crear los horarios de la clase."
+            );
+
+            return;
+        }
+
+        const newSchedules:
+            TrainingClassSchedule[] =
+            (
+                createdSchedules ??
+                []
+            ).map(
+                (schedule) => ({
+                    id:
+                        schedule.id,
+
+                    dayOfWeek:
+                        schedule.day_of_week as DayOfWeek,
+
+                    startTime:
+                        formatDatabaseTime(
+                            schedule.start_time
+                        ),
+
+                    endTime:
+                        formatDatabaseTime(
+                            schedule.end_time
+                        ),
+                })
+            );
+
+        const newTrainingClass:
+            TrainingClass = {
             id:
                 createdClass.id,
 
             name:
                 createdClass.name,
 
-            dayOfWeek:
-                createdClass.day_of_week,
-
-            startTime:
-                formatDatabaseTime(
-                    createdClass.start_time
-                ),
-
-            endTime:
-                formatDatabaseTime(
-                    createdClass.end_time
+            schedules:
+                sortSchedules(
+                    newSchedules
                 ),
 
             clientIds: [],
         };
 
         setTrainingClasses(
-            (currentClasses) => [
-                ...currentClasses,
-                newTrainingClass,
-            ]
+            (currentClasses) =>
+                sortTrainingClasses([
+                    ...currentClasses,
+                    newTrainingClass,
+                ])
         );
     }
 
@@ -304,7 +555,24 @@ export function TrainingClassesProvider({
             return;
         }
 
+        const selectedDays =
+            Array.from(
+                new Set(
+                    data.daysOfWeek
+                )
+            );
+
+        if (selectedDays.length === 0) {
+            setError(
+                "Debes seleccionar al menos un día."
+            );
+            return;
+        }
+
         setError(null);
+
+        const firstDay =
+            selectedDays[0];
 
         const {
             data: updatedClass,
@@ -315,8 +583,12 @@ export function TrainingClassesProvider({
                 name:
                     data.name.trim(),
 
+                /*
+                 * Estas tres columnas son temporales
+                 * mientras terminamos la migración.
+                 */
                 day_of_week:
-                    data.dayOfWeek,
+                    firstDay,
 
                 start_time:
                     data.startTime,
@@ -333,7 +605,7 @@ export function TrainingClassesProvider({
                 user.id
             )
             .select(
-                "id, name, day_of_week, start_time, end_time"
+                "id, name"
             )
             .single();
 
@@ -350,37 +622,129 @@ export function TrainingClassesProvider({
             return;
         }
 
+        const {
+            error: deleteSchedulesError,
+        } = await supabase
+            .from(
+                "training_class_schedules"
+            )
+            .delete()
+            .eq(
+                "training_class_id",
+                trainingClassId
+            )
+            .eq(
+                "trainer_id",
+                user.id
+            );
+
+        if (deleteSchedulesError) {
+            console.log(
+                "Error eliminando horarios anteriores:",
+                deleteSchedulesError.message
+            );
+
+            setError(
+                "No se han podido actualizar los horarios de la clase."
+            );
+
+            return;
+        }
+
+        const {
+            data: createdSchedules,
+            error: schedulesError,
+        } = await supabase
+            .from(
+                "training_class_schedules"
+            )
+            .insert(
+                selectedDays.map(
+                    (day) => ({
+                        trainer_id:
+                            user.id,
+
+                        training_class_id:
+                            trainingClassId,
+
+                        day_of_week:
+                            day,
+
+                        start_time:
+                            data.startTime,
+
+                        end_time:
+                            data.endTime,
+                    })
+                )
+            )
+            .select(
+                "id, day_of_week, start_time, end_time"
+            );
+
+        if (schedulesError) {
+            console.log(
+                "Error creando nuevos horarios:",
+                schedulesError.message
+            );
+
+            setError(
+                "No se han podido actualizar los horarios de la clase."
+            );
+
+            return;
+        }
+
+        const newSchedules:
+            TrainingClassSchedule[] =
+            (
+                createdSchedules ??
+                []
+            ).map(
+                (schedule) => ({
+                    id:
+                        schedule.id,
+
+                    dayOfWeek:
+                        schedule.day_of_week as DayOfWeek,
+
+                    startTime:
+                        formatDatabaseTime(
+                            schedule.start_time
+                        ),
+
+                    endTime:
+                        formatDatabaseTime(
+                            schedule.end_time
+                        ),
+                })
+            );
+
         setTrainingClasses(
             (currentClasses) =>
-                currentClasses.map(
-                    (trainingClass) => {
-                        if (
-                            trainingClass.id !==
-                            trainingClassId
-                        ) {
-                            return trainingClass;
+                sortTrainingClasses(
+                    currentClasses.map(
+                        (trainingClass) => {
+                            if (
+                                trainingClass.id !==
+                                trainingClassId
+                            ) {
+                                return trainingClass;
+                            }
+
+                            return {
+                                ...trainingClass,
+
+                                name:
+                                    updatedClass.name,
+
+                                schedules:
+                                    sortSchedules(
+                                        newSchedules
+                                    ),
+                            };
                         }
-
-                        return {
-                            ...trainingClass,
-
-                            name:
-                                updatedClass.name,
-
-                            dayOfWeek:
-                                updatedClass.day_of_week,
-
-                            startTime:
-                                formatDatabaseTime(
-                                    updatedClass.start_time
-                                ),
-
-                            endTime:
-                                formatDatabaseTime(
-                                    updatedClass.end_time
-                                ),
-                        };
-                    }
+                    )
                 )
         );
     }

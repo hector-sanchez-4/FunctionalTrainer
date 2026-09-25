@@ -24,6 +24,16 @@ function formatSessionDate(date: string) {
     return `${day}/${month}/${year}`;
 }
 
+/**
+ * Formato del día de la semana
+ */
+function formatDay(day: string) {
+    return (
+        day.charAt(0).toUpperCase() +
+        day.slice(1)
+    );
+}
+
 export default function ClassDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const router = useRouter();
@@ -235,16 +245,48 @@ export default function ClassDetailScreen() {
                 {trainingClass.name}
             </Text>
 
-            <Text
-                style={[
-                    styles.schedule,
-                    { color: colors.secondaryText },
-                ]}
-            >
-                {trainingClass.dayOfWeek} ·{" "}
-                {trainingClass.startTime} -{" "}
-                {trainingClass.endTime}
-            </Text>
+            {trainingClass.schedules.length === 0 ? (
+                <Text
+                    style={[
+                        styles.schedule,
+                        {
+                            color:
+                                colors.secondaryText,
+                        },
+                    ]}
+                >
+                    Sin horario
+                </Text>
+            ) : (
+                <View
+                    style={
+                        styles.schedulesContainer
+                    }
+                >
+                    {trainingClass.schedules.map(
+                        (schedule) => (
+                            <Text
+                                key={schedule.id}
+                                style={[
+                                    styles.schedule,
+                                    {
+                                        color:
+                                            colors.secondaryText,
+                                    },
+                                ]}
+                            >
+                                {formatDay(
+                                    schedule.dayOfWeek
+                                )}
+                                {" · "}
+                                {schedule.startTime}
+                                {" - "}
+                                {schedule.endTime}
+                            </Text>
+                        )
+                    )}
+                </View>
+            )}
 
             {/* ALUMNOS */}
             <Text
@@ -724,6 +766,11 @@ const styles = StyleSheet.create({
     title: {
         fontSize: 28,
         fontWeight: "bold",
+    },
+
+    schedulesContainer: {
+        marginTop: 5,
+        marginBottom: 25,
     },
 
     schedule: {
