@@ -9,28 +9,51 @@ import {
   useColorScheme,
   View,
 } from "react-native";
+
 import ExerciseSelector from "../../../components/ExerciseSelector";
 import { SessionExercise } from "../../../types/SessionExercise";
 
-import { ExerciseOverride } from "../../../types/ExerciseOverride";
 import { getExerciseConflicts } from "../../../utils/injuryChecker";
 
-import {
-  clients,
-  exerciseOverrides,
-  sessionExercises,
-  trainingClasses,
-  trainingSessions,
-} from "../../../data/mockData";
+import { useClients } from "../../../context/ClientsContext";
+import { useExercises } from "../../../context/ExercisesContext";
+import { useTrainingClasses } from "../../../context/TrainingClassesContext";
+import { useTrainingSessions } from "../../../context/TrainingSessionsContext";
+import { useSessionExercises } from "../../../context/SessionExercisesContext";
 
-import {useInjuries} from "../../../context/InjuriesContext";
-
-import { exercises } from "../../../data/exerciseCatalog";
+import { useInjuries } from "../../../context/InjuriesContext";
+import { useExerciseOverrides } from "../../../context/ExerciseOverridesContext";
 
 export default function PlanSessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const { injuries } = useInjuries();
+
+  const { clients } =
+    useClients();
+
+  const { exercises } =
+    useExercises();
+
+  const { trainingClasses } =
+    useTrainingClasses();
+
+  const { trainingSessions } =
+    useTrainingSessions();
+
+  const {
+    sessionExercises,
+    addSessionExercise,
+    updateSessionExercise,
+    deleteSessionExercise,
+    moveSessionExercise,
+  } = useSessionExercises();
+
+  const {
+    exerciseOverrides,
+    saveExerciseOverride,
+    removeSessionExerciseOverrides,
+  } = useExerciseOverrides();
 
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -45,8 +68,7 @@ export default function PlanSessionScreen() {
   };
 
   /* Adaptaciones actuales*/
-  const [localOverrides, setLocalOverrides] =
-    useState<ExerciseOverride[]>(() => [...exerciseOverrides]);
+  const localOverrides = exerciseOverrides;
 
   /*
    * Guarda para qué alumno y qué ejercicio estamos
@@ -63,12 +85,11 @@ export default function PlanSessionScreen() {
   const sessionId = Number(id);
 
   //Copia local modificable de ejercicios de la sesion
-  const [localSessionExercises, setLocalSessionExercises] =
-    useState<SessionExercise[]>(() =>
-      sessionExercises.filter(
-        (sessionExercise) =>
-          sessionExercise.sessionId === sessionId
-      )
+  const localSessionExercises =
+    sessionExercises.filter(
+      (sessionExercise) =>
+        sessionExercise.sessionId ===
+        sessionId
     );
 
   //Estado editando
@@ -131,53 +152,26 @@ export default function PlanSessionScreen() {
    * Si ya existe una adaptación: modificarla
    * Si no existe:crear nueva
    */
-  function saveAlternative(replacementExerciseId: number) {
+  async function saveAlternative(
+    replacementExerciseId: number
+  ) {
     if (!selectingAlternative) {
       return;
     }
 
-    setLocalOverrides((currentOverrides) => {
-      const existingOverride = currentOverrides.find(
-        (override) =>
-          override.sessionExerciseId ===
-          selectingAlternative.sessionExerciseId &&
-          override.clientId === selectingAlternative.clientId
+    // Ya existe: modificamos el ejercicio alternativo.
+    // No existe: calculamos un nuevo id.
+    // Supabase resuelve ambos casos mediante upsert.
+    const saved =
+      await saveExerciseOverride(
+        selectingAlternative.sessionExerciseId,
+        selectingAlternative.clientId,
+        replacementExerciseId
       );
 
-      // Ya existe: modificamos el ejercicio alternativo.
-      if (existingOverride) {
-        return currentOverrides.map((override) =>
-          override.id === existingOverride.id
-            ? {
-              ...override,
-              replacementExerciseId,
-            }
-            : override
-        );
-      }
-
-      // No existe: calculamos un nuevo id.
-      const newId =
-        currentOverrides.length === 0
-          ? 1
-          : Math.max(
-            ...currentOverrides.map((override) => override.id)
-          ) + 1;
-
-      const newOverride: ExerciseOverride = {
-        id: newId,
-
-        sessionExerciseId:
-          selectingAlternative.sessionExerciseId,
-
-        clientId:
-          selectingAlternative.clientId,
-
-        replacementExerciseId,
-      };
-
-      return [...currentOverrides, newOverride];
-    });
+    if (!saved) {
+      return;
+    }
 
     // Cerramos el selector después de guardar.
     setSelectingAlternative(null);
@@ -186,67 +180,39 @@ export default function PlanSessionScreen() {
   /**
    * Funcion añadir ejercicio
    */
-  function addExercise(exerciseId: number) {
-    setLocalSessionExercises((currentExercises) => {
-
-      //Provisinal, crear id
-      const newId = Math.max(0, ...sessionExercises.map((sessionExercise) => sessionExercise.id),
-        ...currentExercises.map((sessionExercise) => sessionExercise.id)
-      ) + 1;
-
-      //Ejercicio nuevo al final
-      const newOrder = currentExercises.length === 0 ? 1 : Math.max(
-        ...currentExercises.map(
-          (sessionExercise) =>
-            sessionExercise.order
-        )
-      ) + 1;
-
-      //Nuevo ejercicio
-      const newSessionExercise: SessionExercise = {
-        id: newId,
-
+  async function addExercise(
+    exerciseId: number
+  ) {
+    const created =
+      await addSessionExercise(
         sessionId,
+        exerciseId
+      );
 
-        exerciseId,
-
-        order: newOrder,
-      };
-
-      return [
-        ...currentExercises,
-        newSessionExercise,
-      ];
-    });
-
-    //Se cierra el selector, estado añadiendo = falso
-    setIsAddingExercise(false);
+    if (created) {
+      //Se cierra el selector, estado añadiendo = falso
+      setIsAddingExercise(false);
+    }
   }
 
   /**
    * FUnción eliminar ejercicio de una sesión
    */
-  function removeExercise(sessionExerciseId: number) {
-    setLocalSessionExercises((currentExercises) => {
-      const filteredExercises = currentExercises.filter(
-        (sessionExercise) =>
-          sessionExercise.id !== sessionExerciseId
+  async function removeExercise(
+    sessionExerciseId: number
+  ) {
+    const deleted =
+      await deleteSessionExercise(
+        sessionExerciseId
       );
 
-      return filteredExercises
-        .sort((a, b) => a.order - b.order)
-        .map((sessionExercise, index) => ({
-          ...sessionExercise,
-          order: index + 1,
-        }));
-    });
+    if (!deleted) {
+      return;
+    }
 
     //Elimina también las adaptaciones asociadas al ejercicio
-    setLocalOverrides((currentOverrides) =>
-      currentOverrides.filter(
-        (override) =>
-          override.sessionExerciseId !== sessionExerciseId
-      )
+    await removeSessionExerciseOverrides(
+      sessionExerciseId
     );
   }
 
@@ -276,20 +242,15 @@ export default function PlanSessionScreen() {
   /**
    * Función guardar cambios
    */
-  function saveExerciseChanges() {
+  async function saveExerciseChanges() {
     if (editingExerciseId === null) {
       return;
     }
 
-    setLocalSessionExercises((currentExercises) =>
-      currentExercises.map((sessionExercise) => {
-        if (sessionExercise.id !== editingExerciseId) {
-          return sessionExercise;
-        }
-
-        return {
-          ...sessionExercise,
-
+    const saved =
+      await updateSessionExercise(
+        editingExerciseId,
+        {
           sets:
             editSets.trim() === ""
               ? undefined
@@ -304,62 +265,35 @@ export default function PlanSessionScreen() {
             editNotes.trim() === ""
               ? undefined
               : editNotes.trim(),
-        };
-      })
-    );
+        }
+      );
 
-    setEditingExerciseId(null);
+    if (saved) {
+      setEditingExerciseId(null);
+    }
   }
 
   /**
    * Función para subir o bajar ejercicios con flechas
    */
-  function moveExercise(
+  async function moveExercise(
     sessionExerciseId: number,
     direction: "up" | "down"
   ) {
-    setLocalSessionExercises((currentExercises) => {
-      //Ordenamos los ejercicios
-      const orderedExercises = [...currentExercises].sort(
-        (a, b) => a.order - b.order
-      );
+    await moveSessionExercise(
+      sessionId,
+      sessionExerciseId,
+      direction
+    );
+  }
 
-      // Buscamos la posición del ejercicio a mover
-      const currentIndex = orderedExercises.findIndex(
-        (exercise) => exercise.id === sessionExerciseId
-      );
+  function formatSessionDate(
+    date: string
+  ) {
+    const [year, month, day] =
+      date.split("-");
 
-      if (currentIndex === -1) {
-        return currentExercises;
-      }
-
-      const targetIndex =
-        direction === "up"
-          ? currentIndex - 1
-          : currentIndex + 1;
-
-      //Si intentamos subir el primero o bajar el último, no hace nada
-      if (
-        targetIndex < 0 ||
-        targetIndex >= orderedExercises.length
-      ) {
-        return currentExercises;
-      }
-
-      //Intercambiamos los dos ejercicios
-      const temp = orderedExercises[currentIndex];
-
-      orderedExercises[currentIndex] =
-        orderedExercises[targetIndex];
-
-      orderedExercises[targetIndex] = temp;
-
-      //Recalculamos los números de orden
-      return orderedExercises.map((exercise, index) => ({
-        ...exercise,
-        order: index + 1,
-      }));
-    });
+    return `${day}/${month}/${year}`;
   }
 
 
@@ -398,7 +332,7 @@ export default function PlanSessionScreen() {
               { color: colors.secondaryText },
             ]}
           >
-            {session.date} · {trainingClass.startTime} -{" "}
+            {formatSessionDate(session.date)} · {trainingClass.startTime} -{" "}
             {trainingClass.endTime}
           </Text>
         </>
@@ -498,7 +432,7 @@ export default function PlanSessionScreen() {
                     },
                   ]}
                 >
-                  {sessionExercise.order}. {exercise.name}
+                  {exerciseIndex + 1}. {exercise.name}
                 </Text>
 
                 <View style={styles.orderControls}>

@@ -13,7 +13,7 @@ import {
 import { useClients } from "../../context/ClientsContext";
 import { useTrainingClasses } from "../../context/TrainingClassesContext";
 import { useTrainingSessions } from "../../context/TrainingSessionsContext";
-
+import { useSessionExercises } from "../../context/SessionExercisesContext";
 
 /**
  * Formato de la fecha de las sesiones
@@ -36,6 +36,10 @@ export default function ClassDetailScreen() {
         addTrainingSession,
         error: sessionsError,
     } = useTrainingSessions();
+
+    const {
+        sessionExercises,
+    } = useSessionExercises();
 
     const colorScheme = useColorScheme();
     const isDark = colorScheme === "dark";
@@ -147,51 +151,72 @@ export default function ClassDetailScreen() {
 
     //Crear sesion
     async function createSession() {
-    const date = newSessionDate.trim();
+        const date = newSessionDate.trim();
 
-    const match = date.match(
-        /^(\d{2})\/(\d{2})\/(\d{4})$/
-    );
-
-    if (!match) {
-        return;
-    }
-
-    const [, day, month, year] = match;
-
-    const dayNumber = Number(day);
-    const monthNumber = Number(month);
-    const yearNumber = Number(year);
-
-    const dateObject = new Date(
-        yearNumber,
-        monthNumber - 1,
-        dayNumber
-    );
-
-    const isValidDate =
-        dateObject.getFullYear() === yearNumber &&
-        dateObject.getMonth() === monthNumber - 1 &&
-        dateObject.getDate() === dayNumber;
-
-    if (!isValidDate) {
-        return;
-    }
-
-    const databaseDate =
-        `${year}-${month}-${day}`;
-
-    const created =
-        await addTrainingSession(
-            classId,
-            databaseDate
+        const match = date.match(
+            /^(\d{2})\/(\d{2})\/(\d{4})$/
         );
 
-    if (created) {
-        setNewSessionDate("");
-        setIsAddingSession(false);
+        if (!match) {
+            return;
+        }
+
+        const [, day, month, year] = match;
+
+        const dayNumber = Number(day);
+        const monthNumber = Number(month);
+        const yearNumber = Number(year);
+
+        const dateObject = new Date(
+            yearNumber,
+            monthNumber - 1,
+            dayNumber
+        );
+
+        const isValidDate =
+            dateObject.getFullYear() === yearNumber &&
+            dateObject.getMonth() === monthNumber - 1 &&
+            dateObject.getDate() === dayNumber;
+
+        if (!isValidDate) {
+            return;
+        }
+
+        const databaseDate =
+            `${year}-${month}-${day}`;
+
+        const created =
+            await addTrainingSession(
+                classId,
+                databaseDate
+            );
+
+        if (created) {
+            setNewSessionDate("");
+            setIsAddingSession(false);
+        }
     }
-}
+
+    /**
+     * Devuelve el estado de planificación de una sesión
+     * según tenga o no ejercicios añadidos.
+     */
+    function getPlanningStatus(
+        sessionId: number
+    ) {
+        const hasExercises =
+            sessionExercises.some(
+                (sessionExercise) =>
+                    sessionExercise.sessionId ===
+                    sessionId
+            );
+
+        return hasExercises
+            ? "Planificada"
+            : "Sin planificar";
+    }
+
+
     return (
         <ScrollView
             style={{
@@ -655,7 +680,7 @@ export default function ClassDetailScreen() {
                             { color: colors.secondaryText },
                         ]}
                     >
-                        Estado: {session.status}
+                        Estado: {getPlanningStatus(session.id)}
                     </Text>
 
                     <Pressable

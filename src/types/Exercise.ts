@@ -6,6 +6,7 @@ export interface Exercise{
     muscles: string[]; //Musculos involucrados
     joints: string[]; //Articulaciones involucradas
     category: ExerciseCategory; //Categoria de ejercicio
+    isSystem?: boolean;
 }
 
 //Categorias provisionales

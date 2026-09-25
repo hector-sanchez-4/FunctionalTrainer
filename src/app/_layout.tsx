@@ -7,6 +7,7 @@ import {
 } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { SessionExercisesProvider } from "@/context/SessionExercisesContext";
+import { ExerciseOverridesProvider } from "@/context/ExerciseOverridesContext";
 
 import {
   ActivityIndicator,
@@ -38,7 +39,9 @@ export default function RootLayout() {
             <TrainingSessionsProvider>
               <ExercisesProvider>
                 <SessionExercisesProvider>
-                  <RootNavigator />
+                  <ExerciseOverridesProvider>
+                    <RootNavigator />
+                  </ExerciseOverridesProvider>
                 </SessionExercisesProvider>
               </ExercisesProvider>
             </TrainingSessionsProvider>

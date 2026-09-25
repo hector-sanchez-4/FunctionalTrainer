@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 
+import ExerciseForm from "../../components/ExerciseForm";
 import { useExercises } from "../../context/ExercisesContext";
 import { Exercise } from "../../types/Exercise";
 
@@ -49,7 +50,11 @@ export default function ExercisesScreen() {
     exercises,
     loading,
     error,
+    addExercise,
+    updateExercise,
+    deleteExercise,
   } = useExercises();
+
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -92,6 +97,22 @@ export default function ExercisesScreen() {
    */
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>("todos");
+
+  /*
+   * Estado creando ejercicio
+   */
+  const [
+    isCreatingExercise,
+    setIsCreatingExercise,
+  ] = useState(false);
+
+  /*
+   * Estado editando ejercicio
+   */
+  const [
+    editingExerciseId,
+    setEditingExerciseId,
+  ] = useState<number | null>(null);
 
   /*
    * Obtenemos las categorías que existen
@@ -220,7 +241,56 @@ export default function ExercisesScreen() {
         Consulta el catálogo de ejercicios.
       </Text>
 
+      <Pressable
+        style={({ pressed }) => [
+          styles.createExerciseButton,
+          {
+            backgroundColor:
+              colors.primary,
+
+            opacity:
+              pressed ? 0.8 : 1,
+          },
+        ]}
+        onPress={() => {
+          setEditingExerciseId(null);
+
+          setIsCreatingExercise(
+            (current) => !current
+          );
+        }}
+      >
+        <Text
+          style={
+            styles.createExerciseButtonText
+          }
+        >
+          {isCreatingExercise
+            ? "Cerrar"
+            : "+ Crear ejercicio"}
+        </Text>
+      </Pressable>
+
+      {isCreatingExercise && (
+        <ExerciseForm
+          onSave={async (data) => {
+            const saved =
+              await addExercise(data);
+
+            if (saved) {
+              setIsCreatingExercise(false);
+            }
+
+            return saved;
+          }}
+          onCancel={() =>
+            setIsCreatingExercise(false)
+          }
+        />
+      )}
+
       {/* CARGANDO Y ERRORES */}
+
       {loading && (
         <View
           style={[
@@ -391,7 +461,7 @@ export default function ExercisesScreen() {
                 >
                   {
                     categoryLabels[
-                    category
+                      category
                     ]
                   }
                 </Text>
@@ -452,219 +522,320 @@ export default function ExercisesScreen() {
         </View>
       ) : (
         filteredExercises.map(
-          (exercise) => (
-            <View
-              key={exercise.id}
-              style={[
-                styles.exerciseCard,
-                {
-                  backgroundColor:
-                    colors.card,
+          (exercise) => {
+            const isEditing =
+              editingExerciseId ===
+              exercise.id;
 
-                  borderColor:
-                    colors.border,
-                },
-              ]}
-            >
-              {/* NOMBRE Y CATEGORÍA */}
+            if (isEditing) {
+              return (
+                <ExerciseForm
+                  key={exercise.id}
+                  exercise={exercise}
+                  onSave={async (data) => {
+                    const saved =
+                      await updateExercise(
+                        exercise.id,
+                        data
+                      );
 
+                    if (saved) {
+                      setEditingExerciseId(
+                        null
+                      );
+                    }
+
+                    return saved;
+                  }}
+                  onCancel={() =>
+                    setEditingExerciseId(
+                      null
+                    )
+                  }
+                />
+              );
+            }
+
+            return (
               <View
-                style={
-                  styles.exerciseHeader
-                }
+                key={exercise.id}
+                style={[
+                  styles.exerciseCard,
+                  {
+                    backgroundColor:
+                      colors.card,
+
+                    borderColor:
+                      colors.border,
+                  },
+                ]}
               >
+                {/* NOMBRE Y CATEGORÍA */}
+
+                <View
+                  style={
+                    styles.exerciseHeader
+                  }
+                >
+                  <Text
+                    style={[
+                      styles.exerciseName,
+                      {
+                        color:
+                          colors.text,
+                      },
+                    ]}
+                  >
+                    {exercise.name}
+                  </Text>
+
+                  <View
+                    style={[
+                      styles.categoryTag,
+                      {
+                        borderColor:
+                          colors.primary,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryTagText,
+                        {
+                          color:
+                            colors.primary,
+                        },
+                      ]}
+                    >
+                      {
+                        categoryLabels[
+                          exercise.category
+                        ]
+                      }
+                    </Text>
+                  </View>
+                </View>
+
                 <Text
                   style={[
-                    styles.exerciseName,
+                    styles.exerciseOrigin,
+                    {
+                      color:
+                        exercise.isSystem
+                          ? colors.secondaryText
+                          : colors.primary,
+                    },
+                  ]}
+                >
+                  {exercise.isSystem
+                    ? "Ejercicio del sistema"
+                    : "Ejercicio personalizado"}
+                </Text>
+
+                {/* DESCRIPCIÓN */}
+
+                {exercise.description && (
+                  <Text
+                    style={[
+                      styles.description,
+                      {
+                        color:
+                          colors.secondaryText,
+                      },
+                    ]}
+                  >
+                    {
+                      exercise.description
+                    }
+                  </Text>
+                )}
+
+                {/* MÚSCULOS */}
+
+                <Text
+                  style={[
+                    styles.sectionLabel,
                     {
                       color:
                         colors.text,
                     },
                   ]}
                 >
-                  {exercise.name}
+                  Músculos
                 </Text>
 
-                <View
-                  style={[
-                    styles.categoryTag,
-                    {
-                      borderColor:
-                        colors.primary,
-                    },
-                  ]}
-                >
+                {exercise.muscles.length >
+                  0 ? (
+                  <View
+                    style={
+                      styles.tagsContainer
+                    }
+                  >
+                    {exercise.muscles.map(
+                      (muscle) => (
+                        <View
+                          key={muscle}
+                          style={[
+                            styles.tag,
+                            {
+                              borderColor:
+                                colors.border,
+
+                              backgroundColor:
+                                isDark
+                                  ? "#292929"
+                                  : "#f5f5f5",
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tagText,
+                              {
+                                color:
+                                  colors.secondaryText,
+                              },
+                            ]}
+                          >
+                            {muscle}
+                          </Text>
+                        </View>
+                      )
+                    )}
+                  </View>
+                ) : (
                   <Text
                     style={[
-                      styles.categoryTagText,
+                      styles.emptySmallText,
                       {
                         color:
-                          colors.primary,
+                          colors.secondaryText,
                       },
                     ]}
                   >
-                    {
-                      categoryLabels[
-                      exercise.category
-                      ]
-                    }
+                    No especificados
                   </Text>
-                </View>
+                )}
+
+                {/* ARTICULACIONES */}
+
+                <Text
+                  style={[
+                    styles.sectionLabel,
+                    {
+                      color:
+                        colors.text,
+                    },
+                  ]}
+                >
+                  Articulaciones
+                </Text>
+
+                {exercise.joints.length >
+                  0 ? (
+                  <View
+                    style={
+                      styles.tagsContainer
+                    }
+                  >
+                    {exercise.joints.map(
+                      (joint) => (
+                        <View
+                          key={joint}
+                          style={[
+                            styles.tag,
+                            {
+                              borderColor:
+                                colors.border,
+
+                              backgroundColor:
+                                isDark
+                                  ? "#292929"
+                                  : "#f5f5f5",
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tagText,
+                              {
+                                color:
+                                  colors.secondaryText,
+                              },
+                            ]}
+                          >
+                            {joint}
+                          </Text>
+                        </View>
+                      )
+                    )}
+                  </View>
+                ) : (
+                  <Text
+                    style={[
+                      styles.emptySmallText,
+                      {
+                        color:
+                          colors.secondaryText,
+                      },
+                    ]}
+                  >
+                    No especificadas
+                  </Text>
+                )}
+
+                {exercise.isSystem === false && (
+                  <View
+                    style={
+                      styles.exerciseActions
+                    }
+                  >
+                    <Pressable
+                      style={
+                        styles.editExerciseButton
+                      }
+                      onPress={() => {
+                        setIsCreatingExercise(
+                          false
+                        );
+
+                        setEditingExerciseId(
+                          exercise.id
+                        );
+                      }}
+                    >
+                      <Text
+                        style={
+                          styles.editExerciseButtonText
+                        }
+                      >
+                        Editar
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={
+                        styles.deleteExerciseButton
+                      }
+                      onPress={() =>
+                        deleteExercise(
+                          exercise.id
+                        )
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.deleteExerciseButtonText
+                        }
+                      >
+                        Eliminar
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
-
-              {/* DESCRIPCIÓN */}
-
-              {exercise.description && (
-                <Text
-                  style={[
-                    styles.description,
-                    {
-                      color:
-                        colors.secondaryText,
-                    },
-                  ]}
-                >
-                  {
-                    exercise.description
-                  }
-                </Text>
-              )}
-
-              {/* MÚSCULOS */}
-
-              <Text
-                style={[
-                  styles.sectionLabel,
-                  {
-                    color:
-                      colors.text,
-                  },
-                ]}
-              >
-                Músculos
-              </Text>
-
-              {exercise.muscles.length >
-                0 ? (
-                <View
-                  style={
-                    styles.tagsContainer
-                  }
-                >
-                  {exercise.muscles.map(
-                    (muscle) => (
-                      <View
-                        key={muscle}
-                        style={[
-                          styles.tag,
-                          {
-                            borderColor:
-                              colors.border,
-
-                            backgroundColor:
-                              isDark
-                                ? "#292929"
-                                : "#f5f5f5",
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.tagText,
-                            {
-                              color:
-                                colors.secondaryText,
-                            },
-                          ]}
-                        >
-                          {muscle}
-                        </Text>
-                      </View>
-                    )
-                  )}
-                </View>
-              ) : (
-                <Text
-                  style={[
-                    styles.emptySmallText,
-                    {
-                      color:
-                        colors.secondaryText,
-                    },
-                  ]}
-                >
-                  No especificados
-                </Text>
-              )}
-
-              {/* ARTICULACIONES */}
-
-              <Text
-                style={[
-                  styles.sectionLabel,
-                  {
-                    color:
-                      colors.text,
-                  },
-                ]}
-              >
-                Articulaciones
-              </Text>
-
-              {exercise.joints.length >
-                0 ? (
-                <View
-                  style={
-                    styles.tagsContainer
-                  }
-                >
-                  {exercise.joints.map(
-                    (joint) => (
-                      <View
-                        key={joint}
-                        style={[
-                          styles.tag,
-                          {
-                            borderColor:
-                              colors.border,
-
-                            backgroundColor:
-                              isDark
-                                ? "#292929"
-                                : "#f5f5f5",
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.tagText,
-                            {
-                              color:
-                                colors.secondaryText,
-                            },
-                          ]}
-                        >
-                          {joint}
-                        </Text>
-                      </View>
-                    )
-                  )}
-                </View>
-              ) : (
-                <Text
-                  style={[
-                    styles.emptySmallText,
-                    {
-                      color:
-                        colors.secondaryText,
-                    },
-                  ]}
-                >
-                  No especificadas
-                </Text>
-              )}
-            </View>
-          )
+            );
+          }
         )
       )}
     </ScrollView>
@@ -835,5 +1006,58 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     fontWeight: "500",
+  },
+
+  createExerciseButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignItems: "center",
+    marginBottom: 14,
+  },
+
+  createExerciseButtonText: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+
+  exerciseOrigin: {
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 7,
+  },
+
+  exerciseActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 10,
+    marginTop: 16,
+  },
+
+  editExerciseButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#2563eb",
+    borderRadius: 8,
+  },
+
+  editExerciseButtonText: {
+    color: "#2563eb",
+    fontWeight: "600",
+  },
+
+  deleteExerciseButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#dc2626",
+    borderRadius: 8,
+  },
+
+  deleteExerciseButtonText: {
+    color: "#dc2626",
+    fontWeight: "600",
   },
 });

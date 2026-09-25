@@ -10,10 +10,31 @@ import { supabase } from "../lib/supabase";
 import { Exercise } from "../types/Exercise";
 import { useAuth } from "./AuthContext";
 
+export interface ExerciseFormData {
+    name: string;
+    description?: string;
+    category: Exercise["category"];
+    muscles: string[];
+    joints: string[];
+}
+
 interface ExercisesContextType {
     exercises: Exercise[];
     loading: boolean;
     error: string | null;
+
+    addExercise: (
+        data: ExerciseFormData
+    ) => Promise<boolean>;
+
+    updateExercise: (
+        exerciseId: number,
+        data: ExerciseFormData
+    ) => Promise<boolean>;
+
+    deleteExercise: (
+        exerciseId: number
+    ) => Promise<boolean>;
 }
 
 const ExercisesContext =
@@ -43,6 +64,7 @@ export function ExercisesProvider({
         async function loadExercises() {
             if (!user) {
                 setExercises([]);
+                setError(null);
                 setLoading(false);
                 return;
             }
@@ -56,9 +78,9 @@ export function ExercisesProvider({
             } = await supabase
                 .from("exercises")
                 .select(
-                    "id, name, description, category, muscles, joints"
+                    "id, name, description, category, muscles, joints, is_system"
                 )
-                .order("id", {
+                .order("name", {
                     ascending: true,
                 });
 
@@ -99,6 +121,9 @@ export function ExercisesProvider({
                         joints:
                             exercise.joints ??
                             [],
+
+                        isSystem:
+                            exercise.is_system,
                     })
                 );
 
@@ -112,12 +137,311 @@ export function ExercisesProvider({
         loadExercises();
     }, [user]);
 
+    async function addExercise(
+        data: ExerciseFormData
+    ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para crear ejercicios."
+            );
+
+            return false;
+        }
+
+        if (data.name.trim() === "") {
+            setError(
+                "El ejercicio debe tener un nombre."
+            );
+
+            return false;
+        }
+
+        setError(null);
+
+        const {
+            data: createdExercise,
+            error,
+        } = await supabase
+            .from("exercises")
+            .insert({
+                trainer_id:
+                    user.id,
+
+                name:
+                    data.name.trim(),
+
+                description:
+                    data.description?.trim() ||
+                    null,
+
+                category:
+                    data.category,
+
+                muscles:
+                    data.muscles,
+
+                joints:
+                    data.joints,
+
+                is_system:
+                    false,
+            })
+            .select(
+                "id, name, description, category, muscles, joints, is_system"
+            )
+            .single();
+
+        if (error) {
+            console.log(
+                "Error creando ejercicio:",
+                error.message
+            );
+
+            setError(
+                "No se ha podido crear el ejercicio."
+            );
+
+            return false;
+        }
+
+        const newExercise: Exercise = {
+            id:
+                createdExercise.id,
+
+            name:
+                createdExercise.name,
+
+            description:
+                createdExercise.description ??
+                undefined,
+
+            category:
+                createdExercise.category as Exercise["category"],
+
+            muscles:
+                createdExercise.muscles ??
+                [],
+
+            joints:
+                createdExercise.joints ??
+                [],
+
+            isSystem:
+                createdExercise.is_system,
+        };
+
+        setExercises(
+            (currentExercises) =>
+                [
+                    ...currentExercises,
+                    newExercise,
+                ].sort((a, b) =>
+                    a.name.localeCompare(
+                        b.name,
+                        "es",
+                        {
+                            sensitivity: "base",
+                        }
+                    )
+                )
+        );
+
+        return true;
+    }
+
+    async function updateExercise(
+        exerciseId: number,
+        data: ExerciseFormData
+    ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para modificar ejercicios."
+            );
+
+            return false;
+        }
+
+        if (data.name.trim() === "") {
+            setError(
+                "El ejercicio debe tener un nombre."
+            );
+
+            return false;
+        }
+
+        setError(null);
+
+        const {
+            data: updatedExercise,
+            error,
+        } = await supabase
+            .from("exercises")
+            .update({
+                name:
+                    data.name.trim(),
+
+                description:
+                    data.description?.trim() ||
+                    null,
+
+                category:
+                    data.category,
+
+                muscles:
+                    data.muscles,
+
+                joints:
+                    data.joints,
+            })
+            .eq(
+                "id",
+                exerciseId
+            )
+            .eq(
+                "trainer_id",
+                user.id
+            )
+            .eq(
+                "is_system",
+                false
+            )
+            .select(
+                "id, name, description, category, muscles, joints, is_system"
+            )
+            .single();
+
+        if (error) {
+            console.log(
+                "Error modificando ejercicio:",
+                error.message
+            );
+
+            setError(
+                "No se ha podido modificar el ejercicio."
+            );
+
+            return false;
+        }
+
+        const mappedExercise: Exercise = {
+            id:
+                updatedExercise.id,
+
+            name:
+                updatedExercise.name,
+
+            description:
+                updatedExercise.description ??
+                undefined,
+
+            category:
+                updatedExercise.category as Exercise["category"],
+
+            muscles:
+                updatedExercise.muscles ??
+                [],
+
+            joints:
+                updatedExercise.joints ??
+                [],
+
+            isSystem:
+                updatedExercise.is_system,
+        };
+
+        setExercises(
+            (currentExercises) =>
+                currentExercises
+                    .map(
+                        (exercise) =>
+                            exercise.id === exerciseId
+                                ? mappedExercise
+                                : exercise
+                    )
+                    .sort((a, b) =>
+                        a.name.localeCompare(
+                            b.name,
+                            "es",
+                            {
+                                sensitivity: "base",
+                            }
+                        )
+                    )
+        );
+        return true;
+    }
+
+    async function deleteExercise(
+        exerciseId: number
+    ) {
+        if (!user) {
+            setError(
+                "Debes iniciar sesión para eliminar ejercicios."
+            );
+
+            return false;
+        }
+
+        setError(null);
+
+        const { error } =
+            await supabase
+                .from("exercises")
+                .delete()
+                .eq(
+                    "id",
+                    exerciseId
+                )
+                .eq(
+                    "trainer_id",
+                    user.id
+                )
+                .eq(
+                    "is_system",
+                    false
+                );
+
+        if (error) {
+            console.log(
+                "Error eliminando ejercicio:",
+                error.code,
+                error.message,
+                error.details
+            );
+
+            if (error.code === "23503") {
+                setError(
+                    "No puedes eliminar este ejercicio porque está siendo utilizado en una sesión o como alternativa."
+                );
+            } else {
+                setError(
+                    "No se ha podido eliminar el ejercicio."
+                );
+            }
+
+            return false;
+        }
+
+        setExercises(
+            (currentExercises) =>
+                currentExercises.filter(
+                    (exercise) =>
+                        exercise.id !== exerciseId
+                )
+        );
+
+        return true;
+    }
+
     return (
         <ExercisesContext.Provider
             value={{
                 exercises,
                 loading,
                 error,
+                addExercise,
+                updateExercise,
+                deleteExercise,
             }}
         >
             {children}
