@@ -14,14 +14,36 @@ import { useClients } from "../../context/ClientsContext";
 import { useTrainingClasses } from "../../context/TrainingClassesContext";
 import { useTrainingSessions } from "../../context/TrainingSessionsContext";
 import { useSessionExercises } from "../../context/SessionExercisesContext";
+import type { DayOfWeek } from "../../types/TrainingClass";
 
 /**
  * Formato de la fecha de las sesiones
  */
 function formatSessionDate(date: string) {
-    const [year, month, day] = date.split("-");
+    const [year, month, day] =
+        date.split("-");
 
-    return `${day}/${month}/${year}`;
+    const dateObject =
+        new Date(
+            Number(year),
+            Number(month) - 1,
+            Number(day)
+        );
+
+    const days = [
+        "Domingo",
+        "Lunes",
+        "Martes",
+        "Miércoles",
+        "Jueves",
+        "Viernes",
+        "Sábado",
+    ];
+
+    const dayOfWeek =
+        days[dateObject.getDay()];
+
+    return `${dayOfWeek} · ${day}/${month}/${year}`;
 }
 
 /**
@@ -44,6 +66,7 @@ export default function ClassDetailScreen() {
     const {
         trainingSessions,
         addTrainingSession,
+        deleteTrainingSession,
         error: sessionsError,
     } = useTrainingSessions();
 
@@ -84,6 +107,16 @@ export default function ClassDetailScreen() {
     const [newSessionDate, setNewSessionDate] =
         useState("");
 
+    const [
+        isGeneratingSessions,
+        setIsGeneratingSessions,
+    ] = useState(false);
+
+    const [
+        generationMessage,
+        setGenerationMessage,
+    ] = useState("");
+
     // Por si se intenta abrir una clase que no existe.
     if (!trainingClass) {
         return (
@@ -100,6 +133,8 @@ export default function ClassDetailScreen() {
         );
     }
 
+    const currentTrainingClass = trainingClass;
+
     // Obtenemos los alumnos que pertenecen a esta clase.
     const classClients = clients.filter((client) =>
         trainingClass.clientIds.includes(client.id)
@@ -114,10 +149,236 @@ export default function ClassDetailScreen() {
     );
 
     // Obtenemos las sesiones que pertenecen a esta clase.
-    const classSessions = trainingSessions.filter(
-        (session) =>
-            session.trainingClassId === trainingClass.id
-    );
+    const classSessions =
+        trainingSessions
+            .filter(
+                (session) =>
+                    session.trainingClassId ===
+                    trainingClass.id
+            )
+            .sort(
+                (a, b) =>
+                    a.date.localeCompare(
+                        b.date
+                    )
+            );
+
+    /**
+ * Número correspondiente a cada día de la semana
+ * utilizado por Date.getDay().
+ */
+    const dayNumbers: Record<
+        DayOfWeek,
+        number
+    > = {
+        domingo: 0,
+        lunes: 1,
+        martes: 2,
+        miércoles: 3,
+        jueves: 4,
+        viernes: 5,
+        sábado: 6,
+    };
+
+    /**
+     * Convierte una fecha al formato YYYY-MM-DD
+     * utilizado por Supabase.
+     */
+    function formatDatabaseDate(
+        date: Date
+    ) {
+        const year =
+            date.getFullYear();
+
+        const month =
+            String(
+                date.getMonth() + 1
+            ).padStart(2, "0");
+
+        const day =
+            String(
+                date.getDate()
+            ).padStart(2, "0");
+
+        return `${year}-${month}-${day}`;
+    }
+
+    /**
+     * Obtiene las próximas fechas correspondientes
+     * a un día concreto de la semana.
+     */
+    function getNextDatesForDay(
+        dayOfWeek: DayOfWeek,
+        amount: number
+    ) {
+        const today =
+            new Date();
+
+        today.setHours(
+            0,
+            0,
+            0,
+            0
+        );
+
+        const currentDay =
+            today.getDay();
+
+        const targetDay =
+            dayNumbers[
+            dayOfWeek
+            ];
+
+        let daysUntilTarget =
+            (
+                targetDay -
+                currentDay +
+                7
+            ) % 7;
+
+        /*
+         * Si hoy coincide con el día de la clase,
+         * buscamos la siguiente semana.
+         */
+        if (
+            daysUntilTarget === 0
+        ) {
+            daysUntilTarget = 7;
+        }
+
+        const dates: string[] =
+            [];
+
+        for (
+            let index = 0;
+            index < amount;
+            index++
+        ) {
+            const nextDate =
+                new Date(today);
+
+            nextDate.setDate(
+                today.getDate() +
+                daysUntilTarget +
+                index * 7
+            );
+
+            dates.push(
+                formatDatabaseDate(
+                    nextDate
+                )
+            );
+        }
+
+        return dates;
+    }
+
+    /**
+     * Genera las dos próximas sesiones
+     * para cada día configurado en la clase.
+     */
+    async function generateUpcomingSessions() {
+        if (
+            currentTrainingClass.schedules.length ===
+            0
+        ) {
+            setGenerationMessage(
+                "La clase no tiene horarios configurados."
+            );
+
+            return;
+        }
+
+        setIsGeneratingSessions(
+            true
+        );
+
+        setGenerationMessage("");
+
+        /*
+         * Obtenemos los días sin repetir.
+         */
+        const classDays =
+            Array.from(
+                new Set(
+                    currentTrainingClass.schedules.map(
+                        (schedule) =>
+                            schedule.dayOfWeek
+                    )
+                )
+            );
+
+        /*
+         * Generamos dos próximas fechas
+         * por cada día de la clase.
+         */
+        const datesToCreate =
+            classDays
+                .flatMap(
+                    (day) =>
+                        getNextDatesForDay(
+                            day,
+                            2
+                        )
+                )
+                .sort();
+
+        /*
+         * Fechas de sesiones que ya existen.
+         */
+        const existingDates =
+            new Set(
+                classSessions.map(
+                    (session) =>
+                        session.date
+                )
+            );
+
+        let createdCount = 0;
+
+        for (
+            const date of datesToCreate
+        ) {
+            if (
+                existingDates.has(
+                    date
+                )
+            ) {
+                continue;
+            }
+
+            const created =
+                await addTrainingSession(
+                    classId,
+                    date
+                );
+
+            if (created) {
+                createdCount++;
+
+                existingDates.add(
+                    date
+                );
+            }
+        }
+
+        if (createdCount === 0) {
+            setGenerationMessage(
+                "Las próximas sesiones ya estaban creadas."
+            );
+        } else {
+            setGenerationMessage(
+                `${createdCount} ${createdCount === 1
+                    ? "sesión creada"
+                    : "sesiones creadas"
+                }.`
+            );
+        }
+
+        setIsGeneratingSessions(
+            false
+        );
+    }
 
 
     //Funcion seleccionar clientes
@@ -211,19 +472,28 @@ export default function ClassDetailScreen() {
      * Devuelve el estado de planificación de una sesión
      * según tenga o no ejercicios añadidos.
      */
+    /**
+ * Devuelve el estado de planificación de una sesión
+ * según tenga o no ejercicios añadidos y muestra número de ejercicios
+ */
     function getPlanningStatus(
         sessionId: number
     ) {
-        const hasExercises =
-            sessionExercises.some(
+        const exerciseCount =
+            sessionExercises.filter(
                 (sessionExercise) =>
                     sessionExercise.sessionId ===
                     sessionId
-            );
+            ).length;
 
-        return hasExercises
-            ? "Planificada"
-            : "Sin planificar";
+        if (exerciseCount === 0) {
+            return "Sin planificar";
+        }
+
+        return `Planificada · ${exerciseCount} ${exerciseCount === 1
+                ? "ejercicio"
+                : "ejercicios"
+            }`;
     }
 
 
@@ -579,6 +849,53 @@ export default function ClassDetailScreen() {
 
             <Pressable
                 style={({ pressed }) => [
+                    styles.generateSessionsButton,
+                    {
+                        backgroundColor:
+                            colors.primary,
+
+                        opacity:
+                            isGeneratingSessions
+                                ? 0.5
+                                : pressed
+                                    ? 0.8
+                                    : 1,
+                    },
+                ]}
+                disabled={
+                    isGeneratingSessions
+                }
+                onPress={
+                    generateUpcomingSessions
+                }
+            >
+                <Text
+                    style={
+                        styles.generateSessionsButtonText
+                    }
+                >
+                    {isGeneratingSessions
+                        ? "Generando..."
+                        : "Generar próximas sesiones"}
+                </Text>
+            </Pressable>
+
+            {generationMessage !== "" && (
+                <Text
+                    style={[
+                        styles.generationMessage,
+                        {
+                            color:
+                                colors.secondaryText,
+                        },
+                    ]}
+                >
+                    {generationMessage}
+                </Text>
+            )}
+
+            <Pressable
+                style={({ pressed }) => [
                     styles.addSessionButton,
                     {
                         backgroundColor:
@@ -746,6 +1063,28 @@ export default function ClassDetailScreen() {
                             Planificar entrenamiento
                         </Text>
                     </Pressable>
+                    <Pressable
+                        style={({ pressed }) => [
+                            styles.deleteSessionButton,
+                            {
+                                opacity:
+                                    pressed ? 0.6 : 1,
+                            },
+                        ]}
+                        onPress={() =>
+                            deleteTrainingSession(
+                                session.id
+                            )
+                        }
+                    >
+                        <Text
+                            style={
+                                styles.deleteSessionButtonText
+                            }
+                        >
+                            Eliminar sesión
+                        </Text>
+                    </Pressable>
                 </View>
             ))}
         </ScrollView>
@@ -776,7 +1115,6 @@ const styles = StyleSheet.create({
     schedule: {
         fontSize: 16,
         marginTop: 5,
-        marginBottom: 25,
     },
 
     sectionTitle: {
@@ -1014,5 +1352,39 @@ const styles = StyleSheet.create({
     sessionErrorText: {
         color: "#991b1b",
         fontSize: 14,
+    },
+
+    generateSessionsButton: {
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderRadius: 10,
+        alignItems: "center",
+        marginBottom: 8,
+    },
+
+    generateSessionsButtonText: {
+        color: "#ffffff",
+        fontWeight: "600",
+    },
+
+    generationMessage: {
+        fontSize: 14,
+        marginBottom: 12,
+    },
+
+    deleteSessionButton: {
+        marginTop: 10,
+        paddingVertical: 11,
+        paddingHorizontal: 16,
+        borderWidth: 1,
+        borderColor: "#dc2626",
+        borderRadius: 8,
+        alignItems: "center",
+    },
+
+    deleteSessionButtonText: {
+        color: "#dc2626",
+        fontSize: 15,
+        fontWeight: "600",
     },
 });
