@@ -11,9 +11,9 @@ import {
 } from "react-native";
 
 import { useClients } from "../../context/ClientsContext";
+import { useSessionExercises } from "../../context/SessionExercisesContext";
 import { useTrainingClasses } from "../../context/TrainingClassesContext";
 import { useTrainingSessions } from "../../context/TrainingSessionsContext";
-import { useSessionExercises } from "../../context/SessionExercisesContext";
 import type { DayOfWeek } from "../../types/TrainingClass";
 
 /**
@@ -117,6 +117,13 @@ export default function ClassDetailScreen() {
         setGenerationMessage,
     ] = useState("");
 
+    const [
+        activeSessionTab,
+        setActiveSessionTab,
+    ] = useState<
+        "upcoming" | "history"
+    >("upcoming");
+
     // Por si se intenta abrir una clase que no existe.
     if (!trainingClass) {
         return (
@@ -163,6 +170,47 @@ export default function ClassDetailScreen() {
                     )
             );
 
+    const today =
+        formatDatabaseDate(
+            new Date()
+        );
+
+    const upcomingSessions =
+        classSessions.filter(
+            (session) =>
+                session.date.slice(
+                    0,
+                    10
+                ) >= today
+        );
+
+    const historicalSessions =
+        classSessions
+            .filter(
+                (session) =>
+                    session.date.slice(
+                        0,
+                        10
+                    ) < today &&
+                    sessionExercises.some(
+                        (sessionExercise) =>
+                            sessionExercise.sessionId ===
+                            session.id
+                    )
+            )
+            .sort(
+                (sessionA, sessionB) =>
+                    sessionB.date.localeCompare(
+                        sessionA.date
+                    )
+            );
+
+    const displayedSessions =
+        activeSessionTab ===
+            "upcoming"
+            ? upcomingSessions
+            : historicalSessions;
+
     /**
  * Número correspondiente a cada día de la semana
  * utilizado por Date.getDay().
@@ -204,83 +252,20 @@ export default function ClassDetailScreen() {
     }
 
     /**
-     * Obtiene las próximas fechas correspondientes
-     * a un día concreto de la semana.
-     */
-    function getNextDatesForDay(
-        dayOfWeek: DayOfWeek,
-        amount: number
-    ) {
-        const today =
-            new Date();
-
-        today.setHours(
-            0,
-            0,
-            0,
-            0
-        );
-
-        const currentDay =
-            today.getDay();
-
-        const targetDay =
-            dayNumbers[
-            dayOfWeek
-            ];
-
-        let daysUntilTarget =
-            (
-                targetDay -
-                currentDay +
-                7
-            ) % 7;
-
-        /*
-         * Si hoy coincide con el día de la clase,
-         * buscamos la siguiente semana.
-         */
-        if (
-            daysUntilTarget === 0
-        ) {
-            daysUntilTarget = 7;
-        }
-
-        const dates: string[] =
-            [];
-
-        for (
-            let index = 0;
-            index < amount;
-            index++
-        ) {
-            const nextDate =
-                new Date(today);
-
-            nextDate.setDate(
-                today.getDate() +
-                daysUntilTarget +
-                index * 7
-            );
-
-            dates.push(
-                formatDatabaseDate(
-                    nextDate
-                )
-            );
-        }
-
-        return dates;
-    }
-
-    /**
-     * Genera las dos próximas sesiones
-     * para cada día configurado en la clase.
+     * Genera las cuatro próximas sesiones
+     * de la clase de forma incremental
      */
     async function generateUpcomingSessions() {
+        if (isGeneratingSessions) {
+            return;
+        }
+
+        const currentTrainingClass =
+            trainingClass;
+
         if (
-            currentTrainingClass.schedules.length ===
-            0
+            !currentTrainingClass ||
+            currentTrainingClass.schedules.length === 0
         ) {
             setGenerationMessage(
                 "La clase no tiene horarios configurados."
@@ -289,95 +274,108 @@ export default function ClassDetailScreen() {
             return;
         }
 
-        setIsGeneratingSessions(
-            true
-        );
-
+        setIsGeneratingSessions(true);
         setGenerationMessage("");
 
-        /*
-         * Obtenemos los días sin repetir.
-         */
-        const classDays =
-            Array.from(
+        try {
+            const existingDates =
+                new Set(
+                    classSessions.map(
+                        (session) =>
+                            session.date.slice(0, 10)
+                    )
+                );
+
+            const scheduledDayNumbers =
                 new Set(
                     currentTrainingClass.schedules.map(
                         (schedule) =>
+                            dayNumbers[
                             schedule.dayOfWeek
+                            ]
                     )
-                )
+                );
+
+            const datesToCreate: string[] =
+                [];
+
+            const currentDate =
+                new Date();
+
+            currentDate.setHours(
+                0,
+                0,
+                0,
+                0
             );
 
-        /*
-         * Generamos dos próximas fechas
-         * por cada día de la clase.
-         */
-        const datesToCreate =
-            classDays
-                .flatMap(
-                    (day) =>
-                        getNextDatesForDay(
-                            day,
-                            2
-                        )
-                )
-                .sort();
-
-        /*
-         * Fechas de sesiones que ya existen.
-         */
-        const existingDates =
-            new Set(
-                classSessions.map(
-                    (session) =>
-                        session.date
-                )
+            // Empezamos a buscar desde mañana
+            currentDate.setDate(
+                currentDate.getDate() + 1
             );
 
-        let createdCount = 0;
-
-        for (
-            const date of datesToCreate
-        ) {
-            if (
-                existingDates.has(
-                    date
-                )
+            while (
+                datesToCreate.length < 4
             ) {
-                continue;
+                const dayNumber =
+                    currentDate.getDay();
+
+                if (
+                    scheduledDayNumbers.has(
+                        dayNumber
+                    )
+                ) {
+                    const date =
+                        formatDatabaseDate(
+                            currentDate
+                        );
+
+                    if (
+                        !existingDates.has(
+                            date
+                        )
+                    ) {
+                        datesToCreate.push(
+                            date
+                        );
+
+                        existingDates.add(
+                            date
+                        );
+                    }
+                }
+
+                currentDate.setDate(
+                    currentDate.getDate() + 1
+                );
             }
 
-            const created =
+            for (
+                const date of datesToCreate
+            ) {
                 await addTrainingSession(
-                    classId,
-                    date
-                );
-
-            if (created) {
-                createdCount++;
-
-                existingDates.add(
+                    currentTrainingClass.id,
                     date
                 );
             }
-        }
 
-        if (createdCount === 0) {
             setGenerationMessage(
-                "Las próximas sesiones ya estaban creadas."
+                `Se han generado ${datesToCreate.length} próximas sesiones.`
             );
-        } else {
+        } catch (error) {
+            console.error(
+                "Error al generar próximas sesiones:",
+                error
+            );
+
             setGenerationMessage(
-                `${createdCount} ${createdCount === 1
-                    ? "sesión creada"
-                    : "sesiones creadas"
-                }.`
+                "No se han podido generar las próximas sesiones."
+            );
+        } finally {
+            setIsGeneratingSessions(
+                false
             );
         }
-
-        setIsGeneratingSessions(
-            false
-        );
     }
 
 
@@ -491,8 +489,8 @@ export default function ClassDetailScreen() {
         }
 
         return `Planificada · ${exerciseCount} ${exerciseCount === 1
-                ? "ejercicio"
-                : "ejercicios"
+            ? "ejercicio"
+            : "ejercicios"
             }`;
     }
 
@@ -844,157 +842,237 @@ export default function ClassDetailScreen() {
                     { color: colors.text },
                 ]}
             >
-                Próximas sesiones
+                Sesiones
             </Text>
 
-            <Pressable
-                style={({ pressed }) => [
-                    styles.generateSessionsButton,
-                    {
-                        backgroundColor:
-                            colors.primary,
-
-                        opacity:
-                            isGeneratingSessions
-                                ? 0.5
-                                : pressed
-                                    ? 0.8
-                                    : 1,
-                    },
-                ]}
-                disabled={
-                    isGeneratingSessions
-                }
-                onPress={
-                    generateUpcomingSessions
+            <View
+                style={
+                    styles.sessionTabs
                 }
             >
-                <Text
-                    style={
-                        styles.generateSessionsButtonText
-                    }
-                >
-                    {isGeneratingSessions
-                        ? "Generando..."
-                        : "Generar próximas sesiones"}
-                </Text>
-            </Pressable>
-
-            {generationMessage !== "" && (
-                <Text
+                <Pressable
                     style={[
-                        styles.generationMessage,
+                        styles.sessionTab,
                         {
-                            color:
-                                colors.secondaryText,
-                        },
-                    ]}
-                >
-                    {generationMessage}
-                </Text>
-            )}
-
-            <Pressable
-                style={({ pressed }) => [
-                    styles.addSessionButton,
-                    {
-                        backgroundColor:
-                            colors.primary,
-
-                        opacity:
-                            pressed ? 0.8 : 1,
-                    },
-                ]}
-                onPress={() => {
-                    if (isAddingSession) {
-                        setNewSessionDate("");
-                    }
-
-                    setIsAddingSession(
-                        (current) => !current
-                    );
-                }}
-            >
-                <Text
-                    style={
-                        styles.addSessionButtonText
-                    }
-                >
-                    {isAddingSession
-                        ? "Cerrar"
-                        : "+ Crear sesión"}
-                </Text>
-            </Pressable>
-
-            {isAddingSession && (
-                <View
-                    style={[
-                        styles.sessionForm,
-                        {
-                            backgroundColor:
-                                colors.card,
-
                             borderColor:
                                 colors.border,
+
+                            backgroundColor:
+                                activeSessionTab ===
+                                    "upcoming"
+                                    ? colors.primary
+                                    : colors.background,
                         },
                     ]}
+                    onPress={() =>
+                        setActiveSessionTab(
+                            "upcoming"
+                        )
+                    }
                 >
                     <Text
-                        style={[
-                            styles.sessionFormLabel,
-                            {
-                                color: colors.text,
-                            },
-                        ]}
+                        style={{
+                            color:
+                                activeSessionTab ===
+                                    "upcoming"
+                                    ? "#ffffff"
+                                    : colors.text,
+
+                            fontWeight: "600",
+                        }}
                     >
-                        Fecha de la sesión
+                        Próximas
                     </Text>
+                </Pressable>
 
-                    <TextInput
-                        style={[
-                            styles.sessionDateInput,
+                <Pressable
+                    style={[
+                        styles.sessionTab,
+                        {
+                            borderColor:
+                                colors.border,
+
+                            backgroundColor:
+                                activeSessionTab ===
+                                    "history"
+                                    ? colors.primary
+                                    : colors.background,
+                        },
+                    ]}
+                    onPress={() =>
+                        setActiveSessionTab(
+                            "history"
+                        )
+                    }
+                >
+                    <Text
+                        style={{
+                            color:
+                                activeSessionTab ===
+                                    "history"
+                                    ? "#ffffff"
+                                    : colors.text,
+
+                            fontWeight: "600",
+                        }}
+                    >
+                        Historial
+                    </Text>
+                </Pressable>
+            </View>
+
+
+            {activeSessionTab === "upcoming" && (
+                <>
+                    <Pressable
+                        style={({ pressed }) => [
+                            styles.generateSessionsButton,
                             {
-                                color:
-                                    colors.text,
-
-                                borderColor:
-                                    colors.border,
-
                                 backgroundColor:
-                                    isDark
-                                        ? "#292929"
-                                        : "#ffffff",
+                                    colors.primary,
+
+                                opacity:
+                                    isGeneratingSessions
+                                        ? 0.5
+                                        : pressed
+                                            ? 0.8
+                                            : 1,
                             },
                         ]}
-                        value={newSessionDate}
-                        onChangeText={
-                            setNewSessionDate
+                        disabled={
+                            isGeneratingSessions
                         }
-                        placeholder="DD/MM/AAAA"
-                        placeholderTextColor={
-                            colors.secondaryText
+                        onPress={
+                            generateUpcomingSessions
                         }
-                    />
+                    >
+                        <Text
+                            style={
+                                styles.generateSessionsButtonText
+                            }
+                        >
+                            {isGeneratingSessions
+                                ? "Generando..."
+                                : "Generar próximas sesiones"}
+                        </Text>
+                    </Pressable>
+                    {generationMessage !== "" && (
+                        <Text
+                            style={[
+                                styles.generationMessage,
+                                {
+                                    color:
+                                        colors.secondaryText,
+                                },
+                            ]}
+                        >
+                            {generationMessage}
+                        </Text>
+                    )}
 
                     <Pressable
                         style={({ pressed }) => [
-                            styles.confirmSessionButton,
+                            styles.addSessionButton,
                             {
+                                backgroundColor:
+                                    colors.primary,
+
                                 opacity:
                                     pressed ? 0.8 : 1,
                             },
                         ]}
-                        onPress={createSession}
+                        onPress={() => {
+                            if (isAddingSession) {
+                                setNewSessionDate("");
+                            }
+
+                            setIsAddingSession(
+                                (current) => !current
+                            );
+                        }}
                     >
                         <Text
                             style={
-                                styles.confirmSessionButtonText
+                                styles.addSessionButtonText
                             }
                         >
-                            Crear sesión
+                            {isAddingSession
+                                ? "Cerrar"
+                                : "+ Crear sesión"}
                         </Text>
                     </Pressable>
-                </View>
+
+                    {isAddingSession && (
+                        <View
+                            style={[
+                                styles.sessionForm,
+                                {
+                                    backgroundColor:
+                                        colors.card,
+
+                                    borderColor:
+                                        colors.border,
+                                },
+                            ]}
+                        >
+                            <Text
+                                style={[
+                                    styles.sessionFormLabel,
+                                    {
+                                        color: colors.text,
+                                    },
+                                ]}
+                            >
+                                Fecha de la sesión
+                            </Text>
+
+                            <TextInput
+                                style={[
+                                    styles.sessionDateInput,
+                                    {
+                                        color:
+                                            colors.text,
+
+                                        borderColor:
+                                            colors.border,
+
+                                        backgroundColor:
+                                            isDark
+                                                ? "#292929"
+                                                : "#ffffff",
+                                    },
+                                ]}
+                                value={newSessionDate}
+                                onChangeText={
+                                    setNewSessionDate
+                                }
+                                placeholder="DD/MM/AAAA"
+                                placeholderTextColor={
+                                    colors.secondaryText
+                                }
+                            />
+
+                            <Pressable
+                                style={({ pressed }) => [
+                                    styles.confirmSessionButton,
+                                    {
+                                        opacity:
+                                            pressed ? 0.8 : 1,
+                                    },
+                                ]}
+                                onPress={createSession}
+                            >
+                                <Text
+                                    style={
+                                        styles.confirmSessionButtonText
+                                    }
+                                >
+                                    Crear sesión
+                                </Text>
+                            </Pressable>
+                        </View>
+                    )}
+                </>
             )}
 
             {sessionsError && (
@@ -1013,7 +1091,20 @@ export default function ClassDetailScreen() {
                 </View>
             )}
 
-            {classSessions.map((session) => (
+            {displayedSessions.length === 0 && (
+                <Text
+                    style={{
+                        color: colors.secondaryText,
+                        marginBottom: 12,
+                    }}
+                >
+                    {activeSessionTab === "upcoming"
+                        ? "No hay próximas sesiones."
+                        : "No hay sesiones anteriores"}
+                </Text>
+            )}
+
+            {displayedSessions.map((session) => (
                 <View
                     key={session.id}
                     style={[
@@ -1386,5 +1477,20 @@ const styles = StyleSheet.create({
         color: "#dc2626",
         fontSize: 15,
         fontWeight: "600",
+    },
+
+    sessionTabs: {
+        flexDirection: "row",
+        gap: 8,
+        marginTop: 10,
+        marginBottom: 14,
+    },
+
+    sessionTab: {
+        flex: 1,
+        borderWidth: 1,
+        borderRadius: 8,
+        paddingVertical: 10,
+        alignItems: "center",
     },
 });
