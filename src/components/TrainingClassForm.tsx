@@ -4,6 +4,7 @@ import {
 } from "react";
 
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -11,6 +12,10 @@ import {
   useColorScheme,
   View,
 } from "react-native";
+
+import DateTimePicker, {
+  DateTimePickerEvent,
+} from "@react-native-community/datetimepicker";
 
 import type {
   TrainingClassFormData,
@@ -65,57 +70,64 @@ const daysOfWeek: {
   },
 ];
 
-const hours =
-  Array.from(
-    {
-      length: 24,
-    },
-    (_, index) =>
-      index
-        .toString()
-        .padStart(2, "0")
-  );
-
-const minutes =
-  Array.from(
-    {
-      length: 60,
-    },
-    (_, index) =>
-      index
-        .toString()
-        .padStart(2, "0")
-  );
-
 type OpenSelector =
   | "days"
-  | "startHour"
-  | "startMinute"
-  | "endHour"
-  | "endMinute"
   | null;
 
-function splitTime(
-  time?: string
+type ActiveTimePicker =
+  | "start"
+  | "end"
+  | null;
+
+function formatTime(
+  date: Date
 ) {
-  if (!time) {
-    return {
-      hour: "",
-      minute: "",
-    };
+  const hour =
+    date
+      .getHours()
+      .toString()
+      .padStart(2, "0");
+
+  const minute =
+    date
+      .getMinutes()
+      .toString()
+      .padStart(2, "0");
+
+  return `${hour}:${minute}`;
+}
+
+function timeToDate(
+  time: string,
+  defaultHour: number
+) {
+  const date =
+    new Date();
+
+  if (time !== "") {
+    const [
+      hour,
+      minute,
+    ] = time
+      .split(":")
+      .map(Number);
+
+    date.setHours(
+      hour,
+      minute,
+      0,
+      0
+    );
+  } else {
+    date.setHours(
+      defaultHour,
+      0,
+      0,
+      0
+    );
   }
 
-  const [
-    hour = "",
-    minute = "",
-  ] = time
-    .slice(0, 5)
-    .split(":");
-
-  return {
-    hour,
-    minute,
-  };
+  return date;
 }
 
 export default function TrainingClassForm({
@@ -167,23 +179,13 @@ export default function TrainingClassForm({
   ] = useState<DayOfWeek[]>([]);
 
   const [
-    startHour,
-    setStartHour,
+    startTime,
+    setStartTime,
   ] = useState("");
 
   const [
-    startMinute,
-    setStartMinute,
-  ] = useState("");
-
-  const [
-    endHour,
-    setEndHour,
-  ] = useState("");
-
-  const [
-    endMinute,
-    setEndMinute,
+    endTime,
+    setEndTime,
   ] = useState("");
 
   const [
@@ -192,6 +194,14 @@ export default function TrainingClassForm({
   ] = useState<OpenSelector>(
     null
   );
+
+  const [
+    activeTimePicker,
+    setActiveTimePicker,
+  ] =
+    useState<ActiveTimePicker>(
+      null
+    );
 
   const [error, setError] =
     useState("");
@@ -217,53 +227,52 @@ export default function TrainingClassForm({
         initialTrainingClass
           .schedules[0];
 
-      const start =
-        splitTime(
-          firstSchedule?.startTime
-        );
-
-      const end =
-        splitTime(
-          firstSchedule?.endTime
-        );
-
-      setStartHour(
-        start.hour
+      setStartTime(
+        firstSchedule
+          ? firstSchedule.startTime.slice(
+              0,
+              5
+            )
+          : ""
       );
 
-      setStartMinute(
-        start.minute
-      );
-
-      setEndHour(
-        end.hour
-      );
-
-      setEndMinute(
-        end.minute
+      setEndTime(
+        firstSchedule
+          ? firstSchedule.endTime.slice(
+              0,
+              5
+            )
+          : ""
       );
     } else {
       setName("");
 
       setSelectedDays([]);
 
-      setStartHour("");
-      setStartMinute("");
-
-      setEndHour("");
-      setEndMinute("");
+      setStartTime("");
+      setEndTime("");
     }
 
     setOpenSelector(null);
+
+    setActiveTimePicker(
+      null
+    );
+
     setError("");
   }, [initialTrainingClass]);
 
   function toggleSelector(
     selector: OpenSelector
   ) {
+    setActiveTimePicker(
+      null
+    );
+
     setOpenSelector(
       (currentSelector) =>
-        currentSelector === selector
+        currentSelector ===
+        selector
           ? null
           : selector
     );
@@ -316,6 +325,83 @@ export default function TrainingClassForm({
       .join(", ");
   }
 
+  function openTimePicker(
+    picker: "start" | "end"
+  ) {
+    setOpenSelector(null);
+
+    if (
+      picker === "start" &&
+      startTime === ""
+    ) {
+      setStartTime(
+        "09:00"
+      );
+    }
+
+    if (
+      picker === "end" &&
+      endTime === ""
+    ) {
+      setEndTime(
+        "10:00"
+      );
+    }
+
+    setActiveTimePicker(
+      picker
+    );
+
+    setError("");
+  }
+
+  function handleTimeChange(
+    event: DateTimePickerEvent,
+    selectedDate?: Date
+  ) {
+    if (
+      Platform.OS ===
+      "android"
+    ) {
+      setActiveTimePicker(
+        null
+      );
+    }
+
+    if (
+      event.type ===
+        "dismissed" ||
+      !selectedDate
+    ) {
+      return;
+    }
+
+    const selectedTime =
+      formatTime(
+        selectedDate
+      );
+
+    if (
+      activeTimePicker ===
+      "start"
+    ) {
+      setStartTime(
+        selectedTime
+      );
+    }
+
+    if (
+      activeTimePicker ===
+      "end"
+    ) {
+      setEndTime(
+        selectedTime
+      );
+    }
+
+    setError("");
+  }
+
   async function handleSave() {
     if (name.trim() === "") {
       setError(
@@ -336,8 +422,7 @@ export default function TrainingClassForm({
     }
 
     if (
-      startHour === "" ||
-      startMinute === ""
+      startTime === ""
     ) {
       setError(
         "Selecciona la hora de inicio."
@@ -347,8 +432,7 @@ export default function TrainingClassForm({
     }
 
     if (
-      endHour === "" ||
-      endMinute === ""
+      endTime === ""
     ) {
       setError(
         "Selecciona la hora de finalización."
@@ -356,12 +440,6 @@ export default function TrainingClassForm({
 
       return;
     }
-
-    const startTime =
-      `${startHour}:${startMinute}`;
-
-    const endTime =
-      `${endHour}:${endMinute}`;
 
     if (
       endTime <= startTime
@@ -418,7 +496,8 @@ export default function TrainingClassForm({
         style={[
           styles.title,
           {
-            color: colors.text,
+            color:
+              colors.text,
           },
         ]}
       >
@@ -498,7 +577,8 @@ export default function TrainingClassForm({
         <Text
           style={{
             color:
-              selectedDays.length > 0
+              selectedDays.length >
+              0
                 ? colors.text
                 : colors.secondaryText,
           }}
@@ -604,206 +684,99 @@ export default function TrainingClassForm({
         Hora de inicio
       </Text>
 
-      <View
-        style={
-          styles.timeRow
+      <Pressable
+        style={[
+          styles.timeButton,
+          {
+            backgroundColor:
+              colors.inputBackground,
+
+            borderColor:
+              activeTimePicker ===
+                "start"
+                ? colors.primary
+                : colors.border,
+          },
+        ]}
+        onPress={() =>
+          openTimePicker(
+            "start"
+          )
         }
       >
-        <View
-          style={
-            styles.timeSelectorContainer
-          }
-        >
-          <Pressable
-            style={[
-              styles.timeSelector,
-              {
-                backgroundColor:
-                  colors.inputBackground,
-
-                borderColor:
-                  openSelector ===
-                    "startHour"
-                    ? colors.primary
-                    : colors.border,
-              },
-            ]}
-            onPress={() =>
-              toggleSelector(
-                "startHour"
-              )
-            }
-          >
-            <Text
-              style={{
-                color:
-                  startHour
-                    ? colors.text
-                    : colors.secondaryText,
-              }}
-            >
-              {startHour ||
-                "Hora"}
-            </Text>
-          </Pressable>
-        </View>
-
         <Text
           style={[
-            styles.timeSeparator,
+            styles.timeButtonText,
             {
               color:
-                colors.text,
+                startTime !== ""
+                  ? colors.text
+                  : colors.secondaryText,
             },
           ]}
         >
-          :
+          {startTime !== ""
+            ? startTime
+            : "Seleccionar hora"}
         </Text>
 
-        <View
-          style={
-            styles.timeSelectorContainer
-          }
+        <Text
+          style={{
+            color:
+              colors.secondaryText,
+          }}
         >
-          <Pressable
-            style={[
-              styles.timeSelector,
-              {
-                backgroundColor:
-                  colors.inputBackground,
+          ▼
+        </Text>
+      </Pressable>
 
-                borderColor:
-                  openSelector ===
-                    "startMinute"
-                    ? colors.primary
-                    : colors.border,
-              },
-            ]}
-            onPress={() =>
-              toggleSelector(
-                "startMinute"
-              )
+      {activeTimePicker ===
+        "start" && (
+        <View
+          style={[
+            styles.timePickerContainer,
+            {
+              backgroundColor:
+                colors.inputBackground,
+
+              borderColor:
+                colors.border,
+            },
+          ]}
+        >
+          <DateTimePicker
+            value={timeToDate(
+              startTime,
+              9
+            )}
+            mode="time"
+            display="spinner"
+            is24Hour={true}
+            onChange={
+              handleTimeChange
             }
-          >
-            <Text
-              style={{
-                color:
-                  startMinute
-                    ? colors.text
-                    : colors.secondaryText,
-              }}
+          />
+
+          {Platform.OS ===
+            "ios" && (
+            <Pressable
+              style={
+                styles.closePickerButton
+              }
+              onPress={() =>
+                setActiveTimePicker(
+                  null
+                )
+              }
             >
-              {startMinute ||
-                "Min"}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {openSelector ===
-        "startHour" && (
-        <View
-          style={
-            styles.optionsGrid
-          }
-        >
-          {hours.map(
-            (hour) => (
-              <Pressable
-                key={hour}
-                style={[
-                  styles.numberOption,
-                  {
-                    borderColor:
-                      startHour ===
-                        hour
-                        ? colors.primary
-                        : colors.border,
-
-                    backgroundColor:
-                      startHour ===
-                        hour
-                        ? colors.primary
-                        : colors.inputBackground,
-                  },
-                ]}
-                onPress={() => {
-                  setStartHour(
-                    hour
-                  );
-
-                  setOpenSelector(
-                    null
-                  );
-                }}
+              <Text
+                style={
+                  styles.closePickerButtonText
+                }
               >
-                <Text
-                  style={{
-                    color:
-                      startHour ===
-                        hour
-                        ? "#ffffff"
-                        : colors.text,
-                  }}
-                >
-                  {hour}
-                </Text>
-              </Pressable>
-            )
-          )}
-        </View>
-      )}
-
-      {openSelector ===
-        "startMinute" && (
-        <View
-          style={
-            styles.optionsGrid
-          }
-        >
-          {minutes.map(
-            (minute) => (
-              <Pressable
-                key={minute}
-                style={[
-                  styles.numberOption,
-                  {
-                    borderColor:
-                      startMinute ===
-                        minute
-                        ? colors.primary
-                        : colors.border,
-
-                    backgroundColor:
-                      startMinute ===
-                        minute
-                        ? colors.primary
-                        : colors.inputBackground,
-                  },
-                ]}
-                onPress={() => {
-                  setStartMinute(
-                    minute
-                  );
-
-                  setOpenSelector(
-                    null
-                  );
-                }}
-              >
-                <Text
-                  style={{
-                    color:
-                      startMinute ===
-                        minute
-                        ? "#ffffff"
-                        : colors.text,
-                  }}
-                >
-                  {minute}
-                </Text>
-              </Pressable>
-            )
+                Aceptar
+              </Text>
+            </Pressable>
           )}
         </View>
       )}
@@ -820,206 +793,99 @@ export default function TrainingClassForm({
         Hora de finalización
       </Text>
 
-      <View
-        style={
-          styles.timeRow
+      <Pressable
+        style={[
+          styles.timeButton,
+          {
+            backgroundColor:
+              colors.inputBackground,
+
+            borderColor:
+              activeTimePicker ===
+                "end"
+                ? colors.primary
+                : colors.border,
+          },
+        ]}
+        onPress={() =>
+          openTimePicker(
+            "end"
+          )
         }
       >
-        <View
-          style={
-            styles.timeSelectorContainer
-          }
-        >
-          <Pressable
-            style={[
-              styles.timeSelector,
-              {
-                backgroundColor:
-                  colors.inputBackground,
-
-                borderColor:
-                  openSelector ===
-                    "endHour"
-                    ? colors.primary
-                    : colors.border,
-              },
-            ]}
-            onPress={() =>
-              toggleSelector(
-                "endHour"
-              )
-            }
-          >
-            <Text
-              style={{
-                color:
-                  endHour
-                    ? colors.text
-                    : colors.secondaryText,
-              }}
-            >
-              {endHour ||
-                "Hora"}
-            </Text>
-          </Pressable>
-        </View>
-
         <Text
           style={[
-            styles.timeSeparator,
+            styles.timeButtonText,
             {
               color:
-                colors.text,
+                endTime !== ""
+                  ? colors.text
+                  : colors.secondaryText,
             },
           ]}
         >
-          :
+          {endTime !== ""
+            ? endTime
+            : "Seleccionar hora"}
         </Text>
 
-        <View
-          style={
-            styles.timeSelectorContainer
-          }
+        <Text
+          style={{
+            color:
+              colors.secondaryText,
+          }}
         >
-          <Pressable
-            style={[
-              styles.timeSelector,
-              {
-                backgroundColor:
-                  colors.inputBackground,
+          ▼
+        </Text>
+      </Pressable>
 
-                borderColor:
-                  openSelector ===
-                    "endMinute"
-                    ? colors.primary
-                    : colors.border,
-              },
-            ]}
-            onPress={() =>
-              toggleSelector(
-                "endMinute"
-              )
+      {activeTimePicker ===
+        "end" && (
+        <View
+          style={[
+            styles.timePickerContainer,
+            {
+              backgroundColor:
+                colors.inputBackground,
+
+              borderColor:
+                colors.border,
+            },
+          ]}
+        >
+          <DateTimePicker
+            value={timeToDate(
+              endTime,
+              10
+            )}
+            mode="time"
+            display="spinner"
+            is24Hour={true}
+            onChange={
+              handleTimeChange
             }
-          >
-            <Text
-              style={{
-                color:
-                  endMinute
-                    ? colors.text
-                    : colors.secondaryText,
-              }}
+          />
+
+          {Platform.OS ===
+            "ios" && (
+            <Pressable
+              style={
+                styles.closePickerButton
+              }
+              onPress={() =>
+                setActiveTimePicker(
+                  null
+                )
+              }
             >
-              {endMinute ||
-                "Min"}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {openSelector ===
-        "endHour" && (
-        <View
-          style={
-            styles.optionsGrid
-          }
-        >
-          {hours.map(
-            (hour) => (
-              <Pressable
-                key={hour}
-                style={[
-                  styles.numberOption,
-                  {
-                    borderColor:
-                      endHour ===
-                        hour
-                        ? colors.primary
-                        : colors.border,
-
-                    backgroundColor:
-                      endHour ===
-                        hour
-                        ? colors.primary
-                        : colors.inputBackground,
-                  },
-                ]}
-                onPress={() => {
-                  setEndHour(
-                    hour
-                  );
-
-                  setOpenSelector(
-                    null
-                  );
-                }}
+              <Text
+                style={
+                  styles.closePickerButtonText
+                }
               >
-                <Text
-                  style={{
-                    color:
-                      endHour ===
-                        hour
-                        ? "#ffffff"
-                        : colors.text,
-                  }}
-                >
-                  {hour}
-                </Text>
-              </Pressable>
-            )
-          )}
-        </View>
-      )}
-
-      {openSelector ===
-        "endMinute" && (
-        <View
-          style={
-            styles.optionsGrid
-          }
-        >
-          {minutes.map(
-            (minute) => (
-              <Pressable
-                key={minute}
-                style={[
-                  styles.numberOption,
-                  {
-                    borderColor:
-                      endMinute ===
-                        minute
-                        ? colors.primary
-                        : colors.border,
-
-                    backgroundColor:
-                      endMinute ===
-                        minute
-                        ? colors.primary
-                        : colors.inputBackground,
-                  },
-                ]}
-                onPress={() => {
-                  setEndMinute(
-                    minute
-                  );
-
-                  setOpenSelector(
-                    null
-                  );
-                }}
-              >
-                <Text
-                  style={{
-                    color:
-                      endMinute ===
-                        minute
-                        ? "#ffffff"
-                        : colors.text,
-                  }}
-                >
-                  {minute}
-                </Text>
-              </Pressable>
-            )
+                Aceptar
+              </Text>
+            </Pressable>
           )}
         </View>
       )}
@@ -1137,43 +1003,41 @@ const styles =
       paddingHorizontal: 12,
     },
 
-    timeRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-    },
-
-    timeSelectorContainer: {
-      flex: 1,
-    },
-
-    timeSelector: {
+    timeButton: {
       borderWidth: 1,
       borderRadius: 8,
-      paddingVertical: 11,
+      minHeight: 46,
       paddingHorizontal: 12,
-      alignItems: "center",
-    },
-
-    timeSeparator: {
-      fontSize: 22,
-      fontWeight: "600",
-    },
-
-    optionsGrid: {
+      paddingVertical: 11,
       flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 6,
-      marginTop: 7,
-      marginBottom: 5,
+      alignItems: "center",
+      justifyContent: "space-between",
     },
 
-    numberOption: {
-      width: 45,
-      paddingVertical: 8,
+    timeButtonText: {
+      fontSize: 16,
+      fontWeight: "500",
+    },
+
+    timePickerContainer: {
+      marginTop: 6,
+      padding: 8,
       borderWidth: 1,
-      borderRadius: 7,
+      borderRadius: 10,
+    },
+
+    closePickerButton: {
+      backgroundColor:
+        "#2563eb",
+      paddingVertical: 9,
+      borderRadius: 8,
       alignItems: "center",
+      marginTop: 5,
+    },
+
+    closePickerButtonText: {
+      color: "#ffffff",
+      fontWeight: "600",
     },
 
     error: {
