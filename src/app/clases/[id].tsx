@@ -11,9 +11,9 @@ import {
 } from "react-native";
 
 import { useClients } from "../../context/ClientsContext";
+import { useSessionExercises } from "../../context/SessionExercisesContext";
 import { useTrainingClasses } from "../../context/TrainingClassesContext";
 import { useTrainingSessions } from "../../context/TrainingSessionsContext";
-import { useSessionExercises } from "../../context/SessionExercisesContext";
 import type { DayOfWeek } from "../../types/TrainingClass";
 
 /**
@@ -204,83 +204,20 @@ export default function ClassDetailScreen() {
     }
 
     /**
-     * Obtiene las próximas fechas correspondientes
-     * a un día concreto de la semana.
-     */
-    function getNextDatesForDay(
-        dayOfWeek: DayOfWeek,
-        amount: number
-    ) {
-        const today =
-            new Date();
-
-        today.setHours(
-            0,
-            0,
-            0,
-            0
-        );
-
-        const currentDay =
-            today.getDay();
-
-        const targetDay =
-            dayNumbers[
-            dayOfWeek
-            ];
-
-        let daysUntilTarget =
-            (
-                targetDay -
-                currentDay +
-                7
-            ) % 7;
-
-        /*
-         * Si hoy coincide con el día de la clase,
-         * buscamos la siguiente semana.
-         */
-        if (
-            daysUntilTarget === 0
-        ) {
-            daysUntilTarget = 7;
-        }
-
-        const dates: string[] =
-            [];
-
-        for (
-            let index = 0;
-            index < amount;
-            index++
-        ) {
-            const nextDate =
-                new Date(today);
-
-            nextDate.setDate(
-                today.getDate() +
-                daysUntilTarget +
-                index * 7
-            );
-
-            dates.push(
-                formatDatabaseDate(
-                    nextDate
-                )
-            );
-        }
-
-        return dates;
-    }
-
-    /**
-     * Genera las dos próximas sesiones
-     * para cada día configurado en la clase.
+     * Genera las cuatro próximas sesiones
+     * para cada día configurado en la clase de forma incremental
      */
     async function generateUpcomingSessions() {
+        if (isGeneratingSessions) {
+            return;
+        }
+
+        const currentTrainingClass =
+            trainingClass;
+
         if (
-            currentTrainingClass.schedules.length ===
-            0
+            !currentTrainingClass ||
+            currentTrainingClass.schedules.length === 0
         ) {
             setGenerationMessage(
                 "La clase no tiene horarios configurados."
@@ -289,95 +226,108 @@ export default function ClassDetailScreen() {
             return;
         }
 
-        setIsGeneratingSessions(
-            true
-        );
-
+        setIsGeneratingSessions(true);
         setGenerationMessage("");
 
-        /*
-         * Obtenemos los días sin repetir.
-         */
-        const classDays =
-            Array.from(
+        try {
+            const existingDates =
+                new Set(
+                    classSessions.map(
+                        (session) =>
+                            session.date.slice(0, 10)
+                    )
+                );
+
+            const scheduledDayNumbers =
                 new Set(
                     currentTrainingClass.schedules.map(
                         (schedule) =>
+                            dayNumbers[
                             schedule.dayOfWeek
+                            ]
                     )
-                )
+                );
+
+            const datesToCreate: string[] =
+                [];
+
+            const currentDate =
+                new Date();
+
+            currentDate.setHours(
+                0,
+                0,
+                0,
+                0
             );
 
-        /*
-         * Generamos dos próximas fechas
-         * por cada día de la clase.
-         */
-        const datesToCreate =
-            classDays
-                .flatMap(
-                    (day) =>
-                        getNextDatesForDay(
-                            day,
-                            2
-                        )
-                )
-                .sort();
-
-        /*
-         * Fechas de sesiones que ya existen.
-         */
-        const existingDates =
-            new Set(
-                classSessions.map(
-                    (session) =>
-                        session.date
-                )
+            // Empezamos a buscar desde mañana
+            currentDate.setDate(
+                currentDate.getDate() + 1
             );
 
-        let createdCount = 0;
-
-        for (
-            const date of datesToCreate
-        ) {
-            if (
-                existingDates.has(
-                    date
-                )
+            while (
+                datesToCreate.length < 4
             ) {
-                continue;
+                const dayNumber =
+                    currentDate.getDay();
+
+                if (
+                    scheduledDayNumbers.has(
+                        dayNumber
+                    )
+                ) {
+                    const date =
+                        formatDatabaseDate(
+                            currentDate
+                        );
+
+                    if (
+                        !existingDates.has(
+                            date
+                        )
+                    ) {
+                        datesToCreate.push(
+                            date
+                        );
+
+                        existingDates.add(
+                            date
+                        );
+                    }
+                }
+
+                currentDate.setDate(
+                    currentDate.getDate() + 1
+                );
             }
 
-            const created =
+            for (
+                const date of datesToCreate
+            ) {
                 await addTrainingSession(
-                    classId,
-                    date
-                );
-
-            if (created) {
-                createdCount++;
-
-                existingDates.add(
+                    currentTrainingClass.id,
                     date
                 );
             }
-        }
 
-        if (createdCount === 0) {
             setGenerationMessage(
-                "Las próximas sesiones ya estaban creadas."
+                `Se han generado ${datesToCreate.length} próximas sesiones.`
             );
-        } else {
+        } catch (error) {
+            console.error(
+                "Error al generar próximas sesiones:",
+                error
+            );
+
             setGenerationMessage(
-                `${createdCount} ${createdCount === 1
-                    ? "sesión creada"
-                    : "sesiones creadas"
-                }.`
+                "No se han podido generar las próximas sesiones."
+            );
+        } finally {
+            setIsGeneratingSessions(
+                false
             );
         }
-
-        setIsGeneratingSessions(
-            false
-        );
     }
 
 
@@ -491,8 +441,8 @@ export default function ClassDetailScreen() {
         }
 
         return `Planificada · ${exerciseCount} ${exerciseCount === 1
-                ? "ejercicio"
-                : "ejercicios"
+            ? "ejercicio"
+            : "ejercicios"
             }`;
     }
 
