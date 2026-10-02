@@ -77,7 +77,7 @@ supabase/sql/
 ### 1. Clonar el repositorio
 
 ```bash
-git clone URL_DEL_REPOSITORIO
+git clone https://github.com/hector-sanchez-4/FunctionalTrainer
 cd FunctionalTrainer
 ```
 
@@ -92,8 +92,8 @@ npm install
 Crea un archivo `.env` en la raíz del proyecto:
 
 ```env
-EXPO_PUBLIC_SUPABASE_URL=tu_url_de_supabase
-EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=tu_publishable_key
+EXPO_PUBLIC_SUPABASE_URL=https://mbunzxwcuzjqicwmvgku.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_Y03d5176Ymt7ZStoJCcFZw_Lwh_HQIN
 ```
 
 No deben incluirse claves privadas como `service_role` o claves `secret` dentro de la aplicación.
